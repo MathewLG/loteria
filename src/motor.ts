@@ -321,7 +321,7 @@ export class Motor {
     const a = c.adjunto();
     if (!m || !a) return;
     if (m.tipo === T.ELIJO) return this.elegir(c, a, m.ronda ?? 0, m.indice ?? 0);
-    if (m.tipo === T.LOTERIA) return this.reclamar(c, a, m.ronda ?? 0, m.marcadas ?? 0);
+    if (m.tipo === T.LOTERIA) return this.reclamar(c, a, m.ronda ?? 0);
   }
 
   private async elegir(c: Conexion, a: Adjunto, ronda: number, indice: number): Promise<void> {
@@ -337,7 +337,7 @@ export class Motor {
     c.enviar(codificarEleccion(true, indice, this.paseDe(e, a)));
   }
 
-  private async reclamar(c: Conexion, a: Adjunto, ronda: number, marcadas: number): Promise<void> {
+  private async reclamar(c: Conexion, a: Adjunto, ronda: number): Promise<void> {
     const e = await this.env.leer<EstadoSala>(CLAVE_ESTADO);
     if (!e || e.fase !== FASE.CANTANDO || ronda !== e.ronda) {
       c.enviar(codificarResultado(false, MOTIVO.FUERA_DE_RONDA, 0));
@@ -371,12 +371,13 @@ export class Motor {
     a.ultimoReclamo = e.cantadas;
     a.ultimoReclamoEn = ahora;
 
-    // Como en la mesa: gana quien grita con su carta llena, es decir, con frijol en las 16
-    // casillas y las 16 cartas ya cantadas. Gritar sin eso es una falsa lotería y deja fuera
-    // al jugador el resto de la ronda (también si se reconecta).
+    // Como en la mesa: gana quien grita cuando ya salieron las 16 cartas de su carta. Los
+    // frijoles son opcionales (hay quien lleva la cuenta de memoria), así que no cuentan.
+    // Gritar antes es una falsa lotería y deja fuera al jugador el resto de la ronda
+    // (también si se reconecta).
     const tabla = tablaDe(a.token, cartaEnJuego(a), this.cfg.catalogo);
     const salieron = this.baraja(e.semilla).slice(0, e.cantadas);
-    const llena = (marcadas & 0xffff) === 0xffff && cumpleFigura(mascaraCantadas(tabla, salieron), e.figura);
+    const llena = cumpleFigura(mascaraCantadas(tabla, salieron), e.figura);
     if (!llena) {
       a.descalificado = true;
       g.descalificados.add(a.token);

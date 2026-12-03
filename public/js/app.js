@@ -539,7 +539,7 @@ function elegirTabla(i) {
 
 ui.botonLoteria.addEventListener('click', () => {
   if (s.fase !== FASE.CANTANDO || s.espectador || s.lugar || s.descalificado || s.esperandoResultado) return;
-  // La sala decide: gana con la carta llena (16 frijoles y las 16 cartas cantadas);
+  // La sala decide: gana si ya salieron las 16 cartas de su carta, con o sin frijoles;
   // si no, es falsa lotería y el jugador queda fuera de la ronda.
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     decir('No hay conexión con la sala. Espera a que regrese.');

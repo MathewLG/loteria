@@ -192,13 +192,16 @@ test('falsa lotería: queda descalificado y no puede volver a reclamar en la ron
   assert.equal(a.ultimo(T.RESULTADO).motivo, MOTIVO.DESCALIFICADO);
 });
 
-test('las 16 cartas salieron pero no tiene frijol en todas: es falsa lotería', async () => {
+test('los frijoles son opcionales: si ya salieron sus 16 cartas, gana aunque le falten frijoles', async () => {
   const sala = crearSala();
   const a = await sala.entra(TOKEN_A);
+  const b = await sala.entra(TOKEN_B);
   const ronda = a.ultimo(T.ESTADO).ronda;
   for (let i = 0; i < 16; i++) await sala.tic();
   await sala.motor.mensaje(a, codificarLoteria(ronda, 0x7fff)); // le falta un frijol
-  assert.equal(a.ultimo(T.RESULTADO).motivo, MOTIVO.DESCALIFICADO);
+  assert.equal(a.ultimo(T.RESULTADO).ok, true);
+  await sala.motor.mensaje(b, codificarLoteria(ronda, 0)); // no puso ninguno
+  assert.equal(b.ultimo(T.RESULTADO).ok, true);
 });
 
 test('el descalificado sigue fuera aunque se reconecte con un pase válido', async () => {

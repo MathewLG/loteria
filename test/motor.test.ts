@@ -82,6 +82,11 @@ test('un reclamo con la figura completa gana; uno incompleto no', async () => {
     await sala.tic();
     const carta = a.ultimo(T.CARTA);
     if (!carta) continue;
+    if (cantadas.length === 0) {
+      // B grita con la primera carta, mucho antes de que su carta esté llena.
+      await sala.motor.mensaje(b, codificarLoteria(a.ultimo(T.ESTADO).ronda, 0xffff));
+      assert.equal(b.ultimo(T.RESULTADO).motivo, MOTIVO.DESCALIFICADO, 'gritar sin carta llena es falsa lotería');
+    }
     cantadas.push(carta.carta);
     const m = mascaraCantadas(tablaA, cantadas);
     const patron = FIGURAS[figura].patrones.find((p: number) => (m & p) === p);
@@ -89,8 +94,6 @@ test('un reclamo con la figura completa gana; uno incompleto no', async () => {
   }
   const ronda = a.ultimo(T.ESTADO).ronda;
 
-  await sala.motor.mensaje(b, codificarLoteria(ronda, 0));
-  assert.equal(b.ultimo(T.RESULTADO).motivo, MOTIVO.DESCALIFICADO, 'gritar sin carta llena es falsa lotería');
 
   await sala.motor.mensaje(a, codificarLoteria(ronda, posible));
   const r = a.ultimo(T.RESULTADO);
@@ -101,7 +104,7 @@ test('un reclamo con la figura completa gana; uno incompleto no', async () => {
   assert.equal(a.ultimo(T.RESULTADO).motivo, MOTIVO.YA_GANASTE);
 });
 
-test('gritar con frijoles en cartas que no han salido es falsa lotería', async () => {
+test('gritar antes de que salgan las 16 cartas es falsa lotería, aunque tenga los 16 frijoles', async () => {
   const sala = crearSala();
   const a = await sala.entra(TOKEN_A);
   await sala.tic(); // empieza a cantar: una carta
