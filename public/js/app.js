@@ -439,7 +439,13 @@ function tirarFrijoles() {
     f.style.setProperty('--dy', `${Math.round(Math.sin(angulo) * distancia - 120)}px`);
     f.style.setProperty('--giro', `${Math.round(Math.random() * 720 - 360)}deg`);
     f.classList.add('vuela');
-    f.addEventListener('animationend', () => f.remove(), { once: true });
+    // Solo cuenta el fin del vuelo: el de la caída de un frijol recién puesto también burbujea hasta aquí.
+    const quitar = (evento) => {
+      if (evento.animationName !== 'vuela') return;
+      f.removeEventListener('animationend', quitar);
+      f.remove();
+    };
+    f.addEventListener('animationend', quitar);
   });
   sonar('tirar');
   s.marcadas = 0;
@@ -473,7 +479,9 @@ function tocar(i) {
   // Como en la mesa: el frijol se pone donde uno quiera; equivocarse se paga al gritar.
   if (s.marcadas & bit) {
     s.marcadas &= ~bit;
-    boton.querySelector('.frijol')?.remove();
+    // Se quita el frijol puesto, no uno que todavía va volando por el easter egg: si se quitara el
+    // que vuela, el puesto se quedaría en la casilla sin estar marcado.
+    boton.querySelectorAll('.frijol:not(.vuela)').forEach((f) => f.remove());
     sonar('quitar');
     decir(`Quitaste el frijol de ${nombre}.`);
   } else {

@@ -183,6 +183,7 @@ test('los ganadores se guardan en lotes, no una fila por ganador', async () => {
 test('falsa lotería: queda descalificado y no puede volver a reclamar en la ronda', async () => {
   const sala = crearSala();
   const a = await sala.entra(TOKEN_A);
+  await sala.entra(TOKEN_B); // otro jugador sigue en juego, así que la ronda no cierra antes
   const ronda = a.ultimo(T.ESTADO).ronda;
   await sala.tic();
   await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
@@ -207,6 +208,7 @@ test('los frijoles son opcionales: si ya salieron sus 16 cartas, gana aunque le 
 test('el descalificado sigue fuera aunque se reconecte con un pase válido', async () => {
   const sala = crearSala();
   const a = await sala.entra(TOKEN_A);
+  await sala.entra(TOKEN_B); // otro jugador sigue en juego, así que la ronda no cierra antes
   const ronda = a.ultimo(T.ESTADO).ronda;
   await sala.tic();
   await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
@@ -224,6 +226,7 @@ test('el descalificado sigue fuera aunque se reconecte con un pase válido', asy
 test('la descalificación sobrevive a que la sala pierda su memoria', async () => {
   const sala = crearSala();
   const a = await sala.entra(TOKEN_A);
+  await sala.entra(TOKEN_B); // otro jugador sigue en juego, así que la ronda no cierra antes
   const ronda = a.ultimo(T.ESTADO).ronda;
   await sala.tic();
   await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));

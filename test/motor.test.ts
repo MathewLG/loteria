@@ -41,7 +41,10 @@ function crearSala(catalogo = 16) {
       await motor.conectar(c, token);
       return c;
     },
-    async tic() { reloj += 1000; await motor.alarma(); },
+    // Como en Cloudflare, una alarma que suena deja de estar programada hasta que se pida otra.
+    async tic() { reloj += 1000; alarma = false; await motor.alarma(); },
+    sale(c: ConexionFalsa) { conexiones.splice(conexiones.indexOf(c), 1); },
+    get alarma() { return alarma; },
   };
 }
 
@@ -107,6 +110,7 @@ test('un reclamo con la figura completa gana; uno incompleto no', async () => {
 test('gritar antes de que salgan las 16 cartas es falsa lotería, aunque tenga los 16 frijoles', async () => {
   const sala = crearSala();
   const a = await sala.entra(TOKEN_A);
+  await sala.entra(TOKEN_B); // sigue en juego, así que la ronda continúa
   await sala.tic(); // empieza a cantar: una carta
   const ronda = a.ultimo(T.ESTADO).ronda;
   await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
@@ -176,4 +180,64 @@ test('después de la última carta hay tiempo de gracia para gritar', async () =
   const tabla = conexion.ultimo(T.ESTADO).tabla;
   await motor.mensaje(conexion, codificarLoteria(ronda, mascaraCantadas(tabla, cartas.map((c) => c.carta))));
   assert.equal(conexion.ultimo(T.RESULTADO).ok, true, 'todavía se puede ganar durante la gracia');
+});
+
+test('si todos los jugadores gritan en falso, la ronda cierra y la siguiente empieza ya', async () => {
+  const sala = crearSala();
+  const a = await sala.entra(TOKEN_A);
+  const b = await sala.entra(TOKEN_B);
+  await sala.tic();
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
+  assert.equal(a.ultimo(T.FIN), undefined, 'B todavía puede ganar');
+  await sala.motor.mensaje(b, codificarLoteria(ronda, 0xffff));
+  const fin = b.ultimo(T.FIN);
+  assert.ok(fin, 'ya nadie puede ganar: la ronda cierra');
+  assert.equal(fin.msSiguiente, 0, 'sin la pantalla final de 12 segundos');
+  await sala.tic();
+  const nueva = b.ultimo(T.ESTADO);
+  assert.equal(nueva.ronda, ronda + 1);
+  assert.equal(nueva.fase, FASE.ESPERA, 'la siguiente arranca con su cuenta regresiva');
+  assert.equal(nueva.descalificado, false);
+});
+
+test('si se van los que podían ganar y solo quedan descalificados, la ronda cierra en el siguiente paso', async () => {
+  const sala = crearSala();
+  const a = await sala.entra(TOKEN_A);
+  const b = await sala.entra(TOKEN_B);
+  await sala.tic();
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
+  sala.sale(b);
+  await sala.tic();
+  assert.equal(a.ultimo(T.FIN).msSiguiente, 0);
+});
+
+test('con un ganador, los demás descalificados no cierran la ronda antes', async () => {
+  const sala = crearSala();
+  const a = await sala.entra(TOKEN_A);
+  const b = await sala.entra(TOKEN_B);
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  for (let i = 0; i < 16; i++) await sala.tic(); // salieron las 16 del catálogo de prueba
+  await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
+  assert.equal(a.ultimo(T.RESULTADO).ok, true);
+  sala.sale(b);
+  await sala.tic();
+  assert.notEqual(a.ultimo(T.FIN)?.msSiguiente, 0, 'cierra como siempre, con su pantalla final');
+});
+
+test('sin nadie conectado la sala se pausa, y al volver alguien empieza una cuenta nueva', async () => {
+  const sala = crearSala();
+  const a = await sala.entra(TOKEN_A);
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  sala.sale(a);
+  await sala.tic();
+  await sala.tic();
+  assert.equal(a.recibidos.filter((m) => m.tipo === T.CARTA).length, 0, 'no se canta para nadie');
+  assert.equal(sala.alarma, false, 'la sala duerme: no programa otra alarma');
+  const b = await sala.entra(TOKEN_B);
+  const e = b.ultimo(T.ESTADO);
+  assert.equal(e.fase, FASE.ESPERA);
+  assert.ok(e.msSiguiente > 0, 'con su cuenta regresiva');
+  assert.ok(e.ronda >= ronda);
 });
