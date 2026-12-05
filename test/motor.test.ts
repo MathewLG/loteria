@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Motor, origenDe, type Adjunto, type Conexion, type Entorno, type Origen } from '../src/motor.ts';
 import {
-  FASE, FIGURAS, MOTIVO, SIN_APODO, T, codificarApodo, codificarLoteria, decodificar, mascaraCantadas,
+  FASE, FIGURAS, MOTIVO, SIN_APODO, T, codificarApodo, codificarLoteria, codificarMiEstado, decodificar, mascaraCantadas,
 } from '../public/js/protocolo.js';
 import { aHex, barajar, sha256 } from '../public/js/baraja.js';
 import { apodoDeCodigo, codigoDeApodo } from '../public/js/apodos.js';
@@ -295,7 +295,30 @@ test('los ganadores guardados con el formato anterior se leen sin apodo', async 
 
 test('el apodo y el estado se leen de la URL y de Cloudflare', () => {
   const url = new URL(`https://loteria.test/ws?t=${TOKEN_A}&a=${ANA}`);
-  assert.deepEqual(origenDe(url, 'MX', 'JAL'), { apodo: ANA, estado: JALISCO });
-  assert.deepEqual(origenDe(url, 'US', 'TX'), { apodo: ANA, estado: 0 });
+  assert.deepEqual(origenDe(url, 'MX', 'JAL'), { apodo: ANA, estado: JALISCO, estadoElegido: undefined });
+  assert.deepEqual(origenDe(url, 'US', 'TX'), { apodo: ANA, estado: 0, estadoElegido: undefined });
+  assert.equal(origenDe(new URL(`${url}&e=${JALISCO}`), 'MX', 'CMX').estadoElegido, JALISCO);
+  assert.equal(origenDe(new URL(`${url}&e=99`), 'MX', 'CMX').estadoElegido, undefined);
   assert.equal(origenDe(new URL('https://loteria.test/ws'), 'MX', 'CMX').apodo, undefined);
+});
+
+test('el estado que elige el jugador gana sobre el de Cloudflare y cuenta para el mapa', async () => {
+  const sala = crearSala();
+  const CDMX = estadoDe('MX', 'CMX');
+  const a = await sala.entra(TOKEN_A, { apodo: ANA, estado: CDMX });
+  assert.deepEqual([a.ultimo(T.TU_ESTADO).estado, a.ultimo(T.TU_ESTADO).elegido], [CDMX, false]);
+  await sala.motor.mensaje(a, codificarMiEstado(JALISCO));
+  assert.deepEqual([a.ultimo(T.TU_ESTADO).estado, a.ultimo(T.TU_ESTADO).elegido], [JALISCO, true]);
+  await sala.motor.mensaje(a, codificarMiEstado(77)); // fuera de rango: se ignora
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  for (let i = 0; i < 16; i++) await sala.tic();
+  await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
+  for (let i = 0; i < 3 && !a.ultimo(T.FIN); i++) await sala.tic();
+  const g = a.ultimo(T.GANADORES);
+  assert.equal(g.lista[0].estado, JALISCO);
+  assert.equal(g.porEstado[JALISCO], 1);
+  assert.equal(g.porEstado[CDMX], 0);
+  // Al conectar con la elección guardada, la sala ya cuenta con ella.
+  const otra = await sala.entra(TOKEN_B, { estado: CDMX, estadoElegido: 0 });
+  assert.deepEqual([otra.ultimo(T.TU_ESTADO).estado, otra.ultimo(T.TU_ESTADO).elegido], [0, true]);
 });

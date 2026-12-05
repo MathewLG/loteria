@@ -4,7 +4,8 @@
 
 import {
   FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion,
-  codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, cumpleFigura, decodificar,
+  codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, codificarTuEstado, cumpleFigura,
+  decodificar,
   mascaraCantadas,
 } from '../public/js/protocolo.js';
 import { apodoDeCodigo } from '../public/js/apodos.js';
@@ -28,14 +29,19 @@ export interface Adjunto {
   espectador: boolean;
   /** Código de su apodo (ver apodos.js), para la lista de ganadores. */
   apodo?: number;
-  /** Estado de México de donde se conecta según Cloudflare (1..32), 0 si es de fuera o no se sabe. */
+  /** Estado de México de donde juega (1..32), 0 si es de fuera, no se sabe o prefirió no decir. */
   estado?: number;
+  /** El estado lo eligió el jugador; si no, es el que Cloudflare dedujo de la conexión. */
+  estadoElegido?: boolean;
 }
 
 /** Lo que la sala sabe de quién se conecta, además de su token. */
 export interface Origen {
   apodo?: number;
+  /** El que Cloudflare deduce de la conexión. */
   estado?: number;
+  /** El que eligió el jugador, si eligió uno: gana sobre el de Cloudflare, que en México a veces sale en otro estado. */
+  estadoElegido?: number;
 }
 
 export interface Conexion {
@@ -145,7 +151,12 @@ export function reanudarDeUrl(url: URL): Reanudar {
 /** El apodo que el cliente manda en la URL (a, código de apodos.js) y el estado según Cloudflare. */
 export function origenDe(url: URL, pais?: string, region?: string): Origen {
   const apodo = Number.parseInt(url.searchParams.get('a') ?? '', 10);
-  return { apodo: Number.isInteger(apodo) ? apodo : undefined, estado: estadoDe(pais, region) };
+  const elegido = Number.parseInt(url.searchParams.get('e') ?? '', 10);
+  return {
+    apodo: Number.isInteger(apodo) ? apodo : undefined,
+    estado: estadoDe(pais, region),
+    estadoElegido: Number.isInteger(elegido) && elegido >= 0 && elegido < CASILLAS_DE_ESTADO ? elegido : undefined,
+  };
 }
 
 /** Lo que un cliente manda al conectar: la carta que conserva y, si vuelve a su ronda, el pase. */
@@ -347,10 +358,13 @@ export class Motor {
     }
     const a: Adjunto = {
       token, ronda: e.ronda, lugar, ultimoReclamo: -1, elegida: 0, base, espectador, descalificado,
-      apodo: apodoValido(origen.apodo), estado: estadoValido(origen.estado),
+      apodo: apodoValido(origen.apodo),
+      estado: estadoValido(origen.estadoElegido ?? origen.estado),
+      estadoElegido: origen.estadoElegido !== undefined,
     };
     c.guardarAdjunto(a);
     c.enviar(this.estadoPara(e, a));
+    c.enviar(codificarTuEstado(a.estado ?? 0, !!a.estadoElegido));
     // Quien llega con la ronda ya terminada ve también a los ganadores.
     if (e.fase === FASE.TERMINADA) c.enviar(this.mensajeGanadores(e, g));
   }
@@ -363,6 +377,19 @@ export class Motor {
     if (m.tipo === T.ELIJO) return this.elegir(c, a, m.ronda ?? 0, m.indice ?? 0);
     if (m.tipo === T.LOTERIA) return this.reclamar(c, a, m.ronda ?? 0);
     if (m.tipo === T.APODO) return this.cambiarApodo(c, a, m.apodo ?? SIN_APODO);
+    if (m.tipo === T.MI_ESTADO) return this.elegirEstado(c, a, m.estado ?? 0);
+  }
+
+  /** El jugador eligió su estado (o prefirió no decirlo, con 0). Si ya ganó en esta ronda, cuenta ahí. */
+  private async elegirEstado(c: Conexion, a: Adjunto, estado: number): Promise<void> {
+    if (!Number.isInteger(estado) || estado < 0 || estado >= CASILLAS_DE_ESTADO) return;
+    a.estado = estado;
+    a.estadoElegido = true;
+    c.guardarAdjunto(a);
+    const g = this.ganadores;
+    const detalle = g?.ronda === a.ronda ? g.detalles.get(a.token) : undefined;
+    if (detalle) detalle[1] = estado;
+    c.enviar(codificarTuEstado(estado, true));
   }
 
   /** El jugador cambió de apodo. Si ya ganó en esta ronda, la lista final muestra el nuevo. */
@@ -577,7 +604,7 @@ export class Motor {
         // La ronda nueva empieza con la misma carta que jugó en la anterior, ya elegida.
         const a: Adjunto = {
           token: anterior.token, ronda, lugar: 0, ultimoReclamo: -1, base: cartaEnJuego(anterior), elegida: 0, espectador: false,
-          apodo: anterior.apodo, estado: anterior.estado,
+          apodo: anterior.apodo, estado: anterior.estado, estadoElegido: anterior.estadoElegido,
         };
         c.guardarAdjunto(a);
         c.enviar(this.estadoPara(e, a));

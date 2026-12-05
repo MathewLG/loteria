@@ -1,5 +1,5 @@
 import {
-  T, FASE, MOTIVO, decodificar, codificarApodo, codificarElijo, codificarLoteria,
+  T, FASE, MOTIVO, decodificar, codificarApodo, codificarElijo, codificarLoteria, codificarMiEstado,
 } from './protocolo.js';
 import { aHex, igualesBytes } from './baraja.js';
 import { NOMBRES, SVG_FRIJOL, svgCarta, svgReverso } from './cartas.js';
@@ -7,6 +7,7 @@ import { RACHA_VACIA, registrarToque } from './frijoles.js';
 import { gritoPara } from './versos.js';
 import { codigoDeApodo, generarApodo } from './apodos.js';
 import { htmlListaGanadores, htmlMapaGanadores } from './ganadores.js';
+import { ESTADOS } from './estados.js';
 import { agacharMusica, sonar } from './audio.js';
 import './menu-audio.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
@@ -35,6 +36,10 @@ const ui = {
   espectadorCuenta: $('espectador-cuenta'),
   espectadorCartas: $('espectador-cartas'),
   apodoLinea: $('apodo-linea'),
+  apodoDesde: $('apodo-desde'),
+  apodoPrefijo: $('apodo-prefijo'),
+  apodoEstado: $('apodo-estado'),
+  selectorEstado: $('selector-estado'),
   tabla: $('tabla'),
   pie: $('pie'),
   mensaje: $('mensaje'),
@@ -57,6 +62,9 @@ const s = {
   todosPerdieron: false,
   // Los primeros ganadores y el conteo por estado de la ronda que acaba de terminar.
   ganadoresFin: null,
+  // El estado con el que la sala cuenta para el mapa, y si lo eligió el jugador.
+  miEstado: 0,
+  estadoElegido: false,
   ronda: 0,
   fase: -1,
   figura: 0,
@@ -145,6 +153,7 @@ function parametrosDeVuelta() {
   let vuelta = `&c=${carta}`;
   const codigo = codigoDeApodo(apodo);
   if (codigo !== null) vuelta += `&a=${codigo}`;
+  if (estadoElegido() !== null) vuelta += `&e=${estadoElegido()}`;
   try {
     const g = JSON.parse(guardado.leer('loteria:pase') ?? 'null');
     if (g && Number.isInteger(g.ronda) && g.carta === carta && /^[0-9a-f]{32}$/.test(g.pase)) {
@@ -305,6 +314,11 @@ function manejar(m) {
         decir('Esta ronda ya no está en juego.');
       }
       actualizarBoton();
+      break;
+    case T.TU_ESTADO:
+      s.miEstado = m.estado;
+      s.estadoElegido = m.elegido;
+      pintarApodo();
       break;
     case T.GANADORES:
       if (m.ronda !== s.ronda) return;
@@ -686,10 +700,48 @@ function pintarTodo(otraRonda) {
 }
 
 function pintarApodo() {
-  // El apodo vive en el pie durante la espera, donde todavía no hay mensajes del juego;
-  // así no compite con la cuenta regresiva ni con la elección de tabla.
-  ui.apodoLinea.hidden = !s.conectado || s.fase !== FASE.ESPERA || s.espectador;
+  // El apodo se ve toda la partida. Cambiarlo, o cambiar el estado, solo en la espera: durante
+  // el canto la línea ocupa el lugar del mensaje cuando este no tiene nada que decir.
+  ui.apodoLinea.hidden = !s.conectado || s.espectador;
+  const espera = s.fase === FASE.ESPERA;
+  ui.apodoDesde.hidden = !espera;
+  ui.apodoPrefijo.hidden = !espera;
+  ui.botonApodo.hidden = !espera;
+  const nombre = ESTADOS[s.miEstado - 1]?.nombre;
+  ui.apodoEstado.hidden = espera || !nombre;
+  ui.apodoEstado.textContent = nombre ? `· ${nombre}` : '';
+  const valor = s.miEstado === 0 && !s.estadoElegido ? '' : String(s.miEstado);
+  if (ui.selectorEstado.value !== valor) ui.selectorEstado.value = valor;
 }
+
+// ---- Estado para el mapa de ganadores ----
+// La sala propone el que Cloudflare deduce de la conexión, que en México a veces sale en otro
+// estado (muchas redes salen por la Ciudad de México). Lo que el jugador elige se guarda en su
+// teléfono y gana sobre lo deducido.
+
+function estadoElegido() {
+  const guardado_ = guardado.leer('loteria:estado');
+  const n = Number.parseInt(guardado_ ?? '', 10);
+  return Number.isInteger(n) && n >= 0 && n <= ESTADOS.length ? n : null;
+}
+
+ui.selectorEstado.replaceChildren(
+  new Option('elige tu estado', '', true, true),
+  ...ESTADOS.map((e, i) => new Option(e.nombre, String(i + 1))),
+  new Option('prefiero no decir', '0'),
+);
+ui.selectorEstado.options[0].disabled = true;
+ui.selectorEstado.options[0].hidden = true;
+ui.selectorEstado.addEventListener('change', () => {
+  const n = Number.parseInt(ui.selectorEstado.value, 10);
+  if (!Number.isInteger(n)) return;
+  guardado.escribir('loteria:estado', String(n));
+  s.miEstado = n;
+  s.estadoElegido = true;
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(codificarMiEstado(n));
+  anunciar(n === 0 ? 'No aparecerás en el mapa de ganadores.' : `Juegas desde ${ESTADOS[n - 1].nombre}.`);
+  pintarApodo();
+});
 
 function pintarInfo() {
   const gente = `${s.jugadores} ${s.jugadores === 1 ? 'jugador' : 'jugadores'}`;
