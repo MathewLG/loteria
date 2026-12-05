@@ -51,3 +51,29 @@ export function generarApodo(aleatorio = Math.random) {
   const numero = 100 + Math.min(899, Math.floor(aleatorio() * 900));
   return armarApodo(sustantivo, adjetivo, numero);
 }
+
+/**
+ * El apodo viaja a la sala como un número: sustantivo, adjetivo y número en un entero de 32 bits.
+ * Como solo hay apodos armados con estas listas, la sala puede mostrar el de los ganadores a
+ * todos sin riesgo de que alguien escriba una grosería.
+ */
+export function codigoDeApodo(texto) {
+  const partes = String(texto ?? '').split(' ');
+  if (partes.length !== 3) return null;
+  const s = SUSTANTIVOS.findIndex((x) => x.palabra === partes[0]);
+  if (s < 0) return null;
+  const a = ADJETIVOS.findIndex((x) => x[SUSTANTIVOS[s].g] === partes[1]);
+  const n = Number(partes[2]);
+  if (a < 0 || !Number.isInteger(n) || n < 100 || n > 999) return null;
+  return ((s << 24) | (a << 16) | n) >>> 0;
+}
+
+/** El apodo que corresponde a un código, o null si el código no es de un apodo válido. */
+export function apodoDeCodigo(codigo) {
+  if (!Number.isInteger(codigo) || codigo < 0) return null;
+  const s = codigo >>> 24;
+  const a = (codigo >>> 16) & 0xff;
+  const n = codigo & 0xffff;
+  if (s >= SUSTANTIVOS.length || a >= ADJETIVOS.length || n < 100 || n > 999) return null;
+  return armarApodo(SUSTANTIVOS[s], ADJETIVOS[a], n);
+}

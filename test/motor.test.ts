@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Motor, type Adjunto, type Conexion, type Entorno } from '../src/motor.ts';
+import { Motor, origenDe, type Adjunto, type Conexion, type Entorno, type Origen } from '../src/motor.ts';
 import {
-  FASE, FIGURAS, MOTIVO, T, codificarLoteria, decodificar, mascaraCantadas,
+  FASE, FIGURAS, MOTIVO, SIN_APODO, T, codificarApodo, codificarLoteria, decodificar, mascaraCantadas,
 } from '../public/js/protocolo.js';
 import { aHex, barajar, sha256 } from '../public/js/baraja.js';
+import { apodoDeCodigo, codigoDeApodo } from '../public/js/apodos.js';
+import { estadoDe } from '../public/js/estados.js';
 
 class ConexionFalsa implements Conexion {
   recibidos: any[] = [];
@@ -35,10 +37,10 @@ function crearSala(catalogo = 16) {
   return {
     motor,
     almacen,
-    async entra(token: string) {
+    async entra(token: string, origen?: Origen) {
       const c = new ConexionFalsa();
       conexiones.push(c);
-      await motor.conectar(c, token);
+      await motor.conectar(c, token, undefined, origen);
       return c;
     },
     // Como en Cloudflare, una alarma que suena deja de estar programada hasta que se pida otra.
@@ -240,4 +242,60 @@ test('sin nadie conectado la sala se pausa, y al volver alguien empieza una cuen
   assert.equal(e.fase, FASE.ESPERA);
   assert.ok(e.msSiguiente > 0, 'con su cuenta regresiva');
   assert.ok(e.ronda >= ronda);
+});
+
+const TOKEN_C = 'c'.repeat(32);
+const ANA = codigoDeApodo('Tortilla Risueña 482')!;
+const LUIS = codigoDeApodo('Nopal Valiente 123')!;
+const JALISCO = estadoDe('MX', 'JAL');
+
+test('al final, todos reciben los primeros ganadores con su apodo y cuántos hubo por estado', async () => {
+  const sala = crearSala();
+  const a = await sala.entra(TOKEN_A, { apodo: ANA, estado: JALISCO });
+  const b = await sala.entra(TOKEN_B, { apodo: LUIS, estado: 0 });
+  const mira = await sala.entra(TOKEN_C);
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  for (let i = 0; i < 16; i++) await sala.tic();
+  await sala.motor.mensaje(b, codificarLoteria(ronda, 0xffff));
+  await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
+  for (let i = 0; i < 3 && !mira.ultimo(T.FIN); i++) await sala.tic();
+  const g = mira.ultimo(T.GANADORES);
+  assert.ok(g, 'llega con el fin de la ronda');
+  assert.equal(g.total, 2);
+  assert.deepEqual(g.lista.map((x: any) => [x.lugar, apodoDeCodigo(x.apodo)]), [[1, 'Nopal Valiente 123'], [2, 'Tortilla Risueña 482']]);
+  assert.equal(g.porEstado.length, 33);
+  assert.equal(g.porEstado[JALISCO], 1);
+  assert.equal(g.porEstado[0], 1, 'el de fuera de México cuenta en la casilla 0');
+  // Quien llega con la ronda terminada también los ve.
+  const tarde = await sala.entra('d'.repeat(32));
+  assert.equal(tarde.ultimo(T.GANADORES).total, 2);
+});
+
+test('un apodo que no sale de las listas no se muestra, y cambiar de apodo actualiza la lista', async () => {
+  const sala = crearSala();
+  const a = await sala.entra(TOKEN_A, { apodo: 0x7fffffff });
+  const ronda = a.ultimo(T.ESTADO).ronda;
+  for (let i = 0; i < 16; i++) await sala.tic();
+  await sala.motor.mensaje(a, codificarLoteria(ronda, 0xffff));
+  await sala.motor.mensaje(a, codificarApodo(LUIS));
+  await sala.motor.mensaje(a, codificarApodo(12345)); // inválido: se ignora
+  for (let i = 0; i < 3 && !a.ultimo(T.FIN); i++) await sala.tic();
+  assert.equal(apodoDeCodigo(a.ultimo(T.GANADORES).lista[0].apodo), 'Nopal Valiente 123');
+});
+
+test('los ganadores guardados con el formato anterior se leen sin apodo', async () => {
+  const sala = crearSala();
+  sala.almacen.set('ganadores:1:0000', { [TOKEN_A]: 1 });
+  const a = await sala.entra(TOKEN_A);
+  for (let i = 0; i < 18 && !a.ultimo(T.FIN); i++) await sala.tic();
+  const g = a.ultimo(T.GANADORES);
+  assert.equal(g.lista[0].apodo, SIN_APODO);
+  assert.equal(g.porEstado[0], 1);
+});
+
+test('el apodo y el estado se leen de la URL y de Cloudflare', () => {
+  const url = new URL(`https://loteria.test/ws?t=${TOKEN_A}&a=${ANA}`);
+  assert.deepEqual(origenDe(url, 'MX', 'JAL'), { apodo: ANA, estado: JALISCO });
+  assert.deepEqual(origenDe(url, 'US', 'TX'), { apodo: ANA, estado: 0 });
+  assert.equal(origenDe(new URL('https://loteria.test/ws'), 'MX', 'CMX').apodo, undefined);
 });

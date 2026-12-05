@@ -2,7 +2,7 @@
 // mientras nadie manda nada, el objeto puede dormir sin cerrar las conexiones.
 
 import { DurableObject } from 'cloudflare:workers';
-import { Motor, TOKEN_VALIDO, reanudarDeUrl, type Adjunto, type Conexion, type Config, type RegistroRonda } from './motor.ts';
+import { Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config, type RegistroRonda } from './motor.ts';
 
 export interface Env {
   SALA: DurableObjectNamespace<Sala>;
@@ -117,7 +117,10 @@ export class Sala extends DurableObject<Env> {
     const par = new WebSocketPair();
     const [cliente, servidor] = [par[0], par[1]];
     this.ctx.acceptWebSocket(servidor);
-    await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url));
+    // El estado sale de la ubicación aproximada que Cloudflare deduce de la conexión; no se guarda,
+    // vive en la conexión y solo se usa para contar ganadores por estado.
+    const cf = peticion.cf as { country?: string; regionCode?: string } | undefined;
+    await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url), origenDe(url, cf?.country, cf?.regionCode));
     return new Response(null, { status: 101, webSocket: cliente });
   }
 

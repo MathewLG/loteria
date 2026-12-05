@@ -3,9 +3,12 @@
 // en el servidor local con Bun y en las pruebas.
 
 import {
-  FASE, LARGO_PASE, MAX_MS_CARTA, MOTIVO, T, codificarCarta, codificarEleccion, codificarEstado, codificarFin,
-  codificarResultado, codificarStats, cumpleFigura, decodificar, mascaraCantadas,
+  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion,
+  codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, cumpleFigura, decodificar,
+  mascaraCantadas,
 } from '../public/js/protocolo.js';
+import { apodoDeCodigo } from '../public/js/apodos.js';
+import { CASILLAS_DE_ESTADO, estadoDe } from '../public/js/estados.js';
 import { NUMEROS_DE_CARTA, TABLAS_OFRECIDAS, aHex, barajar, deHex, igualesBytes, numeroDeCarta, sha256, tablaDe, tablasOfrecidas } from '../public/js/baraja.js';
 
 export interface Adjunto {
@@ -23,6 +26,16 @@ export interface Adjunto {
   base?: number;
   /** Llegó con la ronda ya cantándose: mira pero no puede reclamar. */
   espectador: boolean;
+  /** Código de su apodo (ver apodos.js), para la lista de ganadores. */
+  apodo?: number;
+  /** Estado de México de donde se conecta según Cloudflare (1..32), 0 si es de fuera o no se sabe. */
+  estado?: number;
+}
+
+/** Lo que la sala sabe de quién se conecta, además de su token. */
+export interface Origen {
+  apodo?: number;
+  estado?: number;
 }
 
 export interface Conexion {
@@ -129,6 +142,12 @@ export function reanudarDeUrl(url: URL): Reanudar {
   };
 }
 
+/** El apodo que el cliente manda en la URL (a, código de apodos.js) y el estado según Cloudflare. */
+export function origenDe(url: URL, pais?: string, region?: string): Origen {
+  const apodo = Number.parseInt(url.searchParams.get('a') ?? '', 10);
+  return { apodo: Number.isInteger(apodo) ? apodo : undefined, estado: estadoDe(pais, region) };
+}
+
 /** Lo que un cliente manda al conectar: la carta que conserva y, si vuelve a su ronda, el pase. */
 export interface Reanudar {
   /** Ronda a la que vuelve, 0 si no vuelve a ninguna. */
@@ -145,7 +164,9 @@ const cartaEnJuego = (a: Adjunto) => numeroDeCarta((a.base ?? 0) + a.elegida);
 interface Ganadores {
   ronda: number;
   lugares: Map<string, number>;
-  pendientes: Map<string, number>;
+  /** Apodo y estado de cada ganador, para la pantalla final. */
+  detalles: Map<string, [number, number]>;
+  pendientes: Map<string, Fila>;
   lotes: number;
   ultimoGuardado: number;
   descalificados: Set<string>;
@@ -153,7 +174,14 @@ interface Ganadores {
   lotesDescalificados: number;
 }
 
+/** Lo que se guarda de cada ganador: lugar, código de apodo y estado. Las filas viejas guardaban solo el lugar. */
+type Fila = number | [number, number, number];
+
 const codificador = new TextEncoder();
+
+/** Un código de apodo que se puede mostrar, o SIN_APODO. */
+const apodoValido = (codigo: unknown) => (typeof codigo === 'number' && apodoDeCodigo(codigo) !== null ? codigo : SIN_APODO);
+const estadoValido = (estado: unknown) => (typeof estado === 'number' && Number.isInteger(estado) && estado >= 0 && estado < CASILLAS_DE_ESTADO ? estado : 0);
 
 /**
  * Pase de un jugador para una ronda. Depende de la semilla, que es secreta hasta el final,
@@ -188,13 +216,20 @@ export class Motor {
   private async ganadoresDe(ronda: number): Promise<Ganadores> {
     if (this.ganadores?.ronda === ronda) return this.ganadores;
     const lugares = new Map<string, number>();
-    const lotes = await this.env.leerPrefijo<Record<string, number>>(prefijoGanadores(ronda));
-    for (const lote of lotes.values()) for (const [token, lugar] of Object.entries(lote)) lugares.set(token, lugar);
+    const detalles = new Map<string, [number, number]>();
+    const lotes = await this.env.leerPrefijo<Record<string, Fila>>(prefijoGanadores(ronda));
+    for (const lote of lotes.values()) {
+      for (const [token, fila] of Object.entries(lote)) {
+        const [lugar, apodo, estado] = typeof fila === 'number' ? [fila, SIN_APODO, 0] : fila;
+        lugares.set(token, lugar);
+        detalles.set(token, [apodo, estado]);
+      }
+    }
     const descalificados = new Set<string>();
     const lotesD = await this.env.leerPrefijo<string[]>(prefijoDescalificados(ronda));
     for (const lote of lotesD.values()) for (const token of lote) descalificados.add(token);
     this.ganadores = {
-      ronda, lugares, pendientes: new Map(), lotes: lotes.size, ultimoGuardado: this.env.ahora(),
+      ronda, lugares, detalles, pendientes: new Map(), lotes: lotes.size, ultimoGuardado: this.env.ahora(),
       descalificados, descalificadosPendientes: new Set(), lotesDescalificados: lotesD.size,
     };
     return this.ganadores;
@@ -293,7 +328,7 @@ export class Motor {
    * si vuelve a su ronda durante el canto, un pase válido para no quedar como espectador.
    * No se escribe nada por jugador: la carta vive en el cliente, en el adjunto y en el pase.
    */
-  async conectar(c: Conexion, token: string, reanudar?: Reanudar): Promise<void> {
+  async conectar(c: Conexion, token: string, reanudar?: Reanudar, origen: Origen = {}): Promise<void> {
     let e = await this.env.leer<EstadoSala>(CLAVE_ESTADO);
     if (!e || !(await this.env.hayAlarma())) {
       e = await this.nuevaRonda(e, false);
@@ -310,9 +345,14 @@ export class Motor {
         && igualesBytes(deHex(reanudar.pase), calcularPase(e.semilla, token, base));
       espectador = e.fase === FASE.CANTANDO && !paseOk && lugar === 0;
     }
-    const a: Adjunto = { token, ronda: e.ronda, lugar, ultimoReclamo: -1, elegida: 0, base, espectador, descalificado };
+    const a: Adjunto = {
+      token, ronda: e.ronda, lugar, ultimoReclamo: -1, elegida: 0, base, espectador, descalificado,
+      apodo: apodoValido(origen.apodo), estado: estadoValido(origen.estado),
+    };
     c.guardarAdjunto(a);
     c.enviar(this.estadoPara(e, a));
+    // Quien llega con la ronda ya terminada ve también a los ganadores.
+    if (e.fase === FASE.TERMINADA) c.enviar(this.mensajeGanadores(e, g));
   }
 
   async mensaje(c: Conexion, datos: Uint8Array): Promise<void> {
@@ -322,6 +362,18 @@ export class Motor {
     if (!m || !a) return;
     if (m.tipo === T.ELIJO) return this.elegir(c, a, m.ronda ?? 0, m.indice ?? 0);
     if (m.tipo === T.LOTERIA) return this.reclamar(c, a, m.ronda ?? 0);
+    if (m.tipo === T.APODO) return this.cambiarApodo(c, a, m.apodo ?? SIN_APODO);
+  }
+
+  /** El jugador cambió de apodo. Si ya ganó en esta ronda, la lista final muestra el nuevo. */
+  private async cambiarApodo(c: Conexion, a: Adjunto, codigo: number): Promise<void> {
+    const apodo = apodoValido(codigo);
+    if (apodo === SIN_APODO) return;
+    a.apodo = apodo;
+    c.guardarAdjunto(a);
+    const g = this.ganadores;
+    const detalle = g?.ronda === a.ronda ? g.detalles.get(a.token) : undefined;
+    if (detalle) detalle[0] = apodo;
   }
 
   private async elegir(c: Conexion, a: Adjunto, ronda: number, indice: number): Promise<void> {
@@ -399,8 +451,11 @@ export class Motor {
       return;
     }
     a.lugar = g.lugares.size + 1;
+    const apodo = apodoValido(a.apodo);
+    const estado = estadoValido(a.estado);
     g.lugares.set(a.token, a.lugar);
-    g.pendientes.set(a.token, a.lugar);
+    g.detalles.set(a.token, [apodo, estado]);
+    g.pendientes.set(a.token, [a.lugar, apodo, estado]);
     c.guardarAdjunto(a);
     c.enviar(codificarResultado(true, MOTIVO.OK, a.lugar));
     // Se guardan en lote; si llevan más de un segundo esperando, se guardan ya.
@@ -476,7 +531,9 @@ export class Motor {
     await this.env.escribir(CLAVE_ESTADO, e);
     await this.env.programarAlarma(finMs);
     const semilla = deHex(e.semilla);
-    this.difundir(this.env.conexiones(), codificarFin(e.ronda, e.ganadores, semilla, finMs));
+    const conexiones = this.env.conexiones();
+    this.difundir(conexiones, codificarFin(e.ronda, e.ganadores, semilla, finMs));
+    this.difundir(conexiones, this.mensajeGanadores(e, await this.ganadoresDe(e.ronda)));
     if (this.env.guardarRonda) {
       try {
         await this.env.guardarRonda({
@@ -518,12 +575,28 @@ export class Motor {
         const anterior = c.adjunto();
         if (!anterior) continue;
         // La ronda nueva empieza con la misma carta que jugó en la anterior, ya elegida.
-        const a: Adjunto = { token: anterior.token, ronda, lugar: 0, ultimoReclamo: -1, base: cartaEnJuego(anterior), elegida: 0, espectador: false };
+        const a: Adjunto = {
+          token: anterior.token, ronda, lugar: 0, ultimoReclamo: -1, base: cartaEnJuego(anterior), elegida: 0, espectador: false,
+          apodo: anterior.apodo, estado: anterior.estado,
+        };
         c.guardarAdjunto(a);
         c.enviar(this.estadoPara(e, a));
       }
     }
     return e;
+  }
+
+  /** Los primeros ganadores con su apodo y cuántos hubo por estado, para la pantalla final. */
+  private mensajeGanadores(e: EstadoSala, g: Ganadores): Uint8Array {
+    const porEstado = new Array<number>(CASILLAS_DE_ESTADO).fill(0);
+    const primeros: { lugar: number; apodo: number }[] = [];
+    for (const [token, lugar] of g.lugares) {
+      const [apodo, estado] = g.detalles.get(token) ?? [SIN_APODO, 0];
+      porEstado[estadoValido(estado)] += 1;
+      if (lugar <= MAX_GANADORES_LISTA) primeros.push({ lugar, apodo });
+    }
+    primeros.sort((x, y) => x.lugar - y.lugar);
+    return codificarGanadores(e.ronda, g.lugares.size, primeros, porEstado);
   }
 
   private estadoPara(e: EstadoSala, a: Adjunto): Uint8Array {

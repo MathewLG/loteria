@@ -8,8 +8,10 @@ export const T = {
   RESULTADO: 0x13, // sala → jugador: respuesta a su "¡Lotería!"
   FIN: 0x14,       // sala → todos: fin de ronda y semilla revelada
   ELECCION: 0x15,  // sala → jugador: respuesta a ELIJO, 19 bytes (con el pase)
+  GANADORES: 0x16, // sala → todos: al final, los primeros ganadores y cuántos hubo por estado
   LOTERIA: 0x20,   // jugador → sala: reclamo con su tabla marcada
   ELIJO: 0x21,     // jugador → sala: elige una de las tablas ofrecidas, 4 bytes
+  APODO: 0x22,     // jugador → sala: su apodo cambió, 5 bytes
 };
 
 export const FASE = { ESPERA: 0, CANTANDO: 1, TERMINADA: 2 };
@@ -175,6 +177,47 @@ export function codificarFin(ronda, ganadores, semilla, msSiguiente) {
   return b;
 }
 
+/** Cuántos ganadores trae GANADORES con su apodo; de los demás solo se cuentan. */
+export const MAX_GANADORES_LISTA = 10;
+/** Código de apodo de quien no mandó uno (un cliente viejo): se muestra como "Jugador". */
+export const SIN_APODO = 0xffffffff;
+
+/*
+ * GANADORES, sala → todos, justo después de FIN. Little-endian.
+ *  0     tipo (0x16)
+ *  1-2   ronda (u16)
+ *  3-6   ganadores en total (u32)
+ *  7     k: ganadores que siguen con su apodo, los primeros por lugar (≤ 10)
+ *  ...   k × 6 bytes: lugar (u16) y código de apodo (u32, ver apodos.js)
+ *  ...   e × 2 bytes: ganadores por estado (u16), e = 33: [0] fuera de México o sin dato, [1..32] estados
+ * El estado nunca va junto al apodo: el mapa solo cuenta.
+ */
+export function codificarGanadores(ronda, total, lista, porEstado) {
+  const k = Math.min(lista.length, MAX_GANADORES_LISTA);
+  const b = new Uint8Array(8 + k * 6 + porEstado.length * 2);
+  const v = new DataView(b.buffer);
+  v.setUint8(0, T.GANADORES);
+  v.setUint16(1, ronda, true);
+  v.setUint32(3, total, true);
+  v.setUint8(7, k);
+  let p = 8;
+  for (const g of lista.slice(0, k)) {
+    v.setUint16(p, g.lugar, true);
+    v.setUint32(p + 2, g.apodo >>> 0, true);
+    p += 6;
+  }
+  for (const n of porEstado) { v.setUint16(p, Math.min(n, 0xffff), true); p += 2; }
+  return b;
+}
+
+/** APODO, jugador → sala: [0x22, código de apodo u32]. */
+export function codificarApodo(codigo) {
+  const b = new Uint8Array(5);
+  b[0] = T.APODO;
+  new DataView(b.buffer).setUint32(1, codigo >>> 0, true);
+  return b;
+}
+
 export function codificarLoteria(ronda, marcadas) {
   const b = new Uint8Array(5);
   const v = new DataView(b.buffer);
@@ -245,6 +288,21 @@ export function decodificar(datos) {
           tipo, ronda: v.getUint16(1, true), ganadores: v.getUint32(3, true),
           msSiguiente: v.getUint32(7, true), semilla: b.slice(11, 43),
         };
+      case T.GANADORES: {
+        if (b.length < 8) return null;
+        const k = b[7];
+        const resto = b.length - 8 - k * 6;
+        if (k > MAX_GANADORES_LISTA || resto < 0 || resto % 2 !== 0) return null;
+        const lista = [];
+        let p = 8;
+        for (let i = 0; i < k; i++) { lista.push({ lugar: v.getUint16(p, true), apodo: v.getUint32(p + 2, true) }); p += 6; }
+        const porEstado = [];
+        for (; p < b.length; p += 2) porEstado.push(v.getUint16(p, true));
+        return { tipo, ronda: v.getUint16(1, true), total: v.getUint32(3, true), lista, porEstado };
+      }
+      case T.APODO:
+        if (b.length !== 5) return null;
+        return { tipo, apodo: v.getUint32(1, true) };
       case T.LOTERIA:
         if (b.length !== 5) return null;
         return { tipo, ronda: v.getUint16(1, true), marcadas: v.getUint16(3, true) };

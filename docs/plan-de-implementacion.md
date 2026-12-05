@@ -121,7 +121,7 @@ Criterios de aceptación:
 Tareas:
 - [x] T-04.1 Generador de apodos con listas propias de sustantivos y adjetivos (S)
 - [x] T-04.2 Mostrar y regenerar el apodo en la interfaz (S)
-- [ ] T-04.3 Mandar el apodo en el resultado de ganador para el ranking (S)
+- [x] T-04.3 Mandar el apodo en el resultado de ganador para el ranking (S)
 
 ### HU-05 · Elegir tabla · RF-02
 
@@ -313,8 +313,8 @@ Tareas:
 
 ### HU-20 · Mapa de ganadores · RF-12
 *Como jugador quiero ver de qué estados juega la gente, para sentir el tamaño del juego.*
-- [ ] T-20.1 Estado opcional, sin ubicación precisa (S)
-- [ ] T-20.2 Mapa por estado al final de la ronda (M)
+- [x] T-20.1 Estado aproximado de la conexión según Cloudflare, sin pedir ubicación ni guardarla; el mapa solo cuenta, nunca junta estado y apodo (S)
+- [x] T-20.2 Mapa por estado al final de la ronda: cartograma de cuadros en la pantalla final (M)
 
 ### HU-21 · Salas privadas
 *Como familia quiero una sala solo para nosotros, para jugar en una reunión.*
@@ -328,7 +328,7 @@ Tareas:
 
 ## Avance
 
-- **Fase 1:** historias HU-05 a HU-10 terminadas y revisadas por QA y UI/UX. Pendientes: HU-04 T-04.3 (apodo en el ranking) y HU-11 (PWA, espera la aprobación del icono).
+- **Fase 1:** historias HU-05 a HU-10 terminadas y revisadas por QA y UI/UX. Pendiente: HU-11 (PWA, espera la aprobación del icono).
 - **Fase 0:** prueba de carga local hecha (`docs/pruebas-de-carga.md`). `main` protegida y `package-lock.json` fijado. Pendiente que depende del dueño del repo: cuenta y secretos de Cloudflare.
 - **Hallazgo de la prueba de carga:** tiempo de gracia de 10 s después de la última carta (#39).
 - **Hallazgo de costo:** sin escrituras por jugador; pase firmado para reconexión (#57).
