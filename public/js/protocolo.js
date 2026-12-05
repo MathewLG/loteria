@@ -181,6 +181,7 @@ export function codificarFin(ronda, ganadores, semilla, msSiguiente) {
 export const MAX_GANADORES_LISTA = 10;
 /** Código de apodo de quien no mandó uno (un cliente viejo): se muestra como "Jugador". */
 export const SIN_APODO = 0xffffffff;
+const BYTES_POR_GANADOR = 7;
 
 /*
  * GANADORES, sala → todos, justo después de FIN. Little-endian.
@@ -188,13 +189,12 @@ export const SIN_APODO = 0xffffffff;
  *  1-2   ronda (u16)
  *  3-6   ganadores en total (u32)
  *  7     k: ganadores que siguen con su apodo, los primeros por lugar (≤ 10)
- *  ...   k × 6 bytes: lugar (u16) y código de apodo (u32, ver apodos.js)
+ *  ...   k × 7 bytes: lugar (u16), código de apodo (u32, ver apodos.js) y estado (u8, 0 = fuera o sin dato)
  *  ...   e × 2 bytes: ganadores por estado (u16), e = 33: [0] fuera de México o sin dato, [1..32] estados
- * El estado nunca va junto al apodo: el mapa solo cuenta.
  */
 export function codificarGanadores(ronda, total, lista, porEstado) {
   const k = Math.min(lista.length, MAX_GANADORES_LISTA);
-  const b = new Uint8Array(8 + k * 6 + porEstado.length * 2);
+  const b = new Uint8Array(8 + k * BYTES_POR_GANADOR + porEstado.length * 2);
   const v = new DataView(b.buffer);
   v.setUint8(0, T.GANADORES);
   v.setUint16(1, ronda, true);
@@ -204,7 +204,8 @@ export function codificarGanadores(ronda, total, lista, porEstado) {
   for (const g of lista.slice(0, k)) {
     v.setUint16(p, g.lugar, true);
     v.setUint32(p + 2, g.apodo >>> 0, true);
-    p += 6;
+    v.setUint8(p + 6, g.estado ?? 0);
+    p += BYTES_POR_GANADOR;
   }
   for (const n of porEstado) { v.setUint16(p, Math.min(n, 0xffff), true); p += 2; }
   return b;
@@ -291,11 +292,14 @@ export function decodificar(datos) {
       case T.GANADORES: {
         if (b.length < 8) return null;
         const k = b[7];
-        const resto = b.length - 8 - k * 6;
+        const resto = b.length - 8 - k * BYTES_POR_GANADOR;
         if (k > MAX_GANADORES_LISTA || resto < 0 || resto % 2 !== 0) return null;
         const lista = [];
         let p = 8;
-        for (let i = 0; i < k; i++) { lista.push({ lugar: v.getUint16(p, true), apodo: v.getUint32(p + 2, true) }); p += 6; }
+        for (let i = 0; i < k; i++) {
+          lista.push({ lugar: v.getUint16(p, true), apodo: v.getUint32(p + 2, true), estado: b[p + 6] });
+          p += BYTES_POR_GANADOR;
+        }
         const porEstado = [];
         for (; p < b.length; p += 2) porEstado.push(v.getUint16(p, true));
         return { tipo, ronda: v.getUint16(1, true), total: v.getUint32(3, true), lista, porEstado };

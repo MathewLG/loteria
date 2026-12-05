@@ -10,10 +10,12 @@ const escapar = (texto) => String(texto).replace(/[&<>"]/g, (c) => ({ '&': '&amp
 /** Lista de ganadores. `yo` es el lugar del jugador en esta ronda (0 si no ganó). */
 export function htmlListaGanadores(datos, yo) {
   if (!datos || datos.total === 0) return '<p class="ganadores-nadie">Nadie llenó su carta en esta ronda.</p>';
-  const filas = datos.lista.map(({ lugar, apodo }) => {
+  const filas = datos.lista.map(({ lugar, apodo, estado }) => {
     const nombre = apodo === SIN_APODO ? 'Jugador' : (apodoDeCodigo(apodo) ?? 'Jugador');
     const tuyo = lugar === yo;
-    return `<li${tuyo ? ' class="tuyo"' : ''}><span class="ganador-lugar">${lugar}</span><span class="ganador-apodo">${escapar(nombre)}${tuyo ? ' <span class="ganador-tu">(tú)</span>' : ''}</span></li>`;
+    // El estado es el que Cloudflare deduce de la conexión; si no se sabe, no se escribe nada.
+    const deDonde = ESTADOS[(estado ?? 0) - 1]?.nombre;
+    return `<li${tuyo ? ' class="tuyo"' : ''}><span class="ganador-lugar">${lugar}</span><span class="ganador-apodo">${escapar(nombre)}${tuyo ? ' <span class="ganador-tu">(tú)</span>' : ''}${deDonde ? `<span class="ganador-estado"> · ${escapar(deDonde)}</span>` : ''}</span></li>`;
   }).join('');
   const resto = datos.total - datos.lista.length;
   const mas = resto > 0 ? `<p class="ganadores-mas">y ${resto.toLocaleString('es-MX')} ${resto === 1 ? 'ganador' : 'ganadores'} más</p>` : '';

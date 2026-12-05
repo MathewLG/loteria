@@ -262,7 +262,7 @@ test('al final, todos reciben los primeros ganadores con su apodo y cuántos hub
   const g = mira.ultimo(T.GANADORES);
   assert.ok(g, 'llega con el fin de la ronda');
   assert.equal(g.total, 2);
-  assert.deepEqual(g.lista.map((x: any) => [x.lugar, apodoDeCodigo(x.apodo)]), [[1, 'Nopal Valiente 123'], [2, 'Tortilla Risueña 482']]);
+  assert.deepEqual(g.lista.map((x: any) => [x.lugar, apodoDeCodigo(x.apodo), x.estado]), [[1, 'Nopal Valiente 123', 0], [2, 'Tortilla Risueña 482', JALISCO]]);
   assert.equal(g.porEstado.length, 33);
   assert.equal(g.porEstado[JALISCO], 1);
   assert.equal(g.porEstado[0], 1, 'el de fuera de México cuenta en la casilla 0');
