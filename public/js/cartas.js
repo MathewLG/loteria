@@ -268,23 +268,51 @@ Object.assign(ARTE, PERSONAS, ANIMALES, OBJETOS);
 const BASE = `<rect x="1" y="1" width="198" height="298" rx="10" fill="${TINTA}"/>
 <rect x="7" y="7" width="186" height="286" rx="5" fill="#F3E7CB"/>`;
 
+/** Ancho para el nombre dentro de la banda: el marco interior mide 176 y deja 4 de cada lado. */
+const ANCHO_NOMBRE = 168;
+let lienzo = null;
+
+/**
+ * Ancho del nombre en unidades del dibujo, medido con la fuente que el navegador usa de verdad:
+ * Alfa Slab One si ya cargó, o la que la sustituya. Fuera del navegador no se puede medir.
+ */
+function anchoDe(nombre, tamano) {
+  if (typeof document === 'undefined') return null;
+  lienzo ??= document.createElement('canvas').getContext('2d');
+  if (!lienzo) return null;
+  lienzo.font = `${tamano}px 'Alfa Slab One', serif`;
+  return lienzo.measureText(nombre).width;
+}
+
+/**
+ * Si el nombre no cabe en la banda, se comprime a lo ancho con textLength. Un nombre que cabe se
+ * queda como está: estirarlo se vería deforme. Cada teléfono tiene otras fuentes y otro ancho,
+ * por eso se mide en lugar de decidir por el número de letras.
+ */
+function ajusteNombre(nombre, tamano) {
+  const ancho = anchoDe(nombre, tamano);
+  const noCabe = ancho === null ? nombre.length > 10 : ancho > ANCHO_NOMBRE;
+  return noCabe ? ` textLength="${ANCHO_NOMBRE}" lengthAdjust="spacingAndGlyphs"` : '';
+}
+
 function marco(numero, nombre) {
+  const tamano = nombre.length > 12 ? 16 : 20;
   return `<rect x="12" y="12" width="176" height="276" rx="3" fill="none" stroke="${TINTA}" stroke-width="1.5"/>
 <path d="M12 12 L54 12 L12 54 Z M188 12 L180 12 L188 20 Z" fill="${TINTA}"/>
 <text x="17" y="31" font-family="'Alfa Slab One', serif" font-size="15" fill="#F3E7CB">${numero}</text>
 <rect x="12" y="246" width="176" height="42" fill="#F3E7CB"/>
 <path d="M12 246 L188 246" stroke="${TINTA}" stroke-width="2.5"/>
 <path d="M188 288 L180 288 L188 280 Z M12 288 L20 288 L12 280 Z" fill="${TINTA}"/>
-<text x="100" y="275" text-anchor="middle" font-family="'Alfa Slab One', serif" font-size="${nombre.length > 12 ? 16 : 20}" fill="${TINTA}">${nombre}</text>`;
+<text x="100" y="275" text-anchor="middle" font-family="'Alfa Slab One', serif" font-size="${tamano}"${ajusteNombre(nombre, tamano)} fill="${TINTA}">${nombre}</text>`;
 }
 
 /**
  * Marco para cartas pintadas chicas (la tabla, unos 80 px de ancho).
  * El nombre sube a 28 unidades (unos 11 px reales a 80 px) y el número a 22;
- * los nombres largos se ajustan al ancho con textLength en lugar de encogerse.
+ * los nombres que no caben se ajustan al ancho con textLength en lugar de encogerse.
  */
 function marcoCompacto(numero, nombre) {
-  const ajuste = nombre.length > 10 ? ' textLength="168" lengthAdjust="spacingAndGlyphs"' : '';
+  const ajuste = ajusteNombre(nombre, 28);
   return `<rect x="12" y="12" width="176" height="276" rx="3" fill="none" stroke="${TINTA}" stroke-width="1.5"/>
 <path d="M12 12 L64 12 L12 64 Z M188 12 L180 12 L188 20 Z" fill="${TINTA}"/>
 <text x="16" y="36" font-family="'Alfa Slab One', serif" font-size="22" fill="#F3E7CB">${numero}</text>

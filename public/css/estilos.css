@@ -137,6 +137,18 @@ a:hover { color: var(--tinta); }
   align-items: center;
   gap: 8px;
 }
+/* La tabla ocupa el alto que dejan libre el selector de cartas y lo demás de la zona, sea cual
+   sea su alto (el título del selector puede ocupar una o dos líneas según el teléfono). */
+.tabla-caja {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  container-type: size;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.tabla-caja:has(> .tabla[hidden]) { display: none; }
 /* Alto de la tabla = 1.5 × (ancho − 30 px de huecos) + 30 px. Se despeja el ancho que cabe en el alto. */
 .tabla {
   flex-shrink: 0;
@@ -148,8 +160,6 @@ a:hover { color: var(--tinta); }
   border-radius: 10px;
   background: var(--tinta);
 }
-/* Con el selector de tablas arriba (una fila de 44 px), la tabla cede solo esa fila. */
-.eleccion:not([hidden]) ~ .tabla { width: min(100cqw, calc((100cqh - 52px - 30px) / 1.5 + 30px)); }
 .casilla {
   position: relative;
   display: block;
@@ -158,6 +168,9 @@ a:hover { color: var(--tinta); }
   border-radius: 6px;
   background: none;
   aspect-ratio: 2 / 3;
+  /* Sin esto, una carta un poco más alta que 2:3 estira su fila y la tabla se sale de su lugar. */
+  min-height: 0;
+  overflow: hidden;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -263,6 +276,8 @@ a:hover { color: var(--tinta); }
 /* Al terminar, el pie guarda su lugar invisible para que la tabla no cambie de tamaño. */
 .pie.oculto { visibility: hidden; }
 .mensaje { margin: 0; min-height: 21px; text-align: center; font-size: 15px; line-height: 1.35; color: var(--tinta-suave); }
+/* Todos gritaron en falso: el aviso de que empieza otra ronda se lee de un vistazo. */
+.mensaje.aviso { color: var(--grana); font-weight: 700; }
 /* Al ganar, el aviso ocupa el lugar del botón: misma altura, un solo elemento. */
 .mensaje.gano {
   min-height: 56px;

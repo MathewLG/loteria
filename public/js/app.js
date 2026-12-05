@@ -51,6 +51,8 @@ const ui = {
 
 const s = {
   conectado: false,
+  // La ronda anterior terminó porque todos gritaron en falso: se avisa durante la espera.
+  todosPerdieron: false,
   ronda: 0,
   fase: -1,
   figura: 0,
@@ -250,6 +252,11 @@ function manejar(m) {
       if (m.ronda !== s.ronda || m.indice <= s.cantadas.length) return;
       s.cantadas.push(m.carta);
       s.fase = FASE.CANTANDO;
+      // El aviso de que todos perdieron acompaña la espera; con la primera carta ya no hace falta.
+      if (s.todosPerdieron) {
+        s.todosPerdieron = false;
+        if (ui.mensaje.textContent === AVISO_TODOS_PERDIERON) decir('');
+      }
       s.msEntreCartas = m.msSiguiente || s.msEntreCartas;
       s.limite = Date.now() + m.msSiguiente;
       ui.eleccion.hidden = true;
@@ -292,6 +299,8 @@ function manejar(m) {
       break;
     case T.FIN:
       if (m.ronda !== s.ronda) return;
+      // Sin ganadores y sin pausa final: todos gritaron en falso y la sala empieza otra ronda ya.
+      s.todosPerdieron = m.ganadores === 0 && m.msSiguiente === 0;
       s.fase = FASE.TERMINADA;
       s.semilla = m.semilla;
       s.ganadores = m.ganadores;
@@ -302,6 +311,8 @@ function manejar(m) {
       break;
   }
 }
+
+const AVISO_TODOS_PERDIERON = 'Nadie tenía la carta llena: todos gritaron en falso. Va otra ronda.';
 
 function alEstado(m) {
   const otraRonda = !s.huella || !igualesBytes(s.huella, m.huella);
@@ -322,6 +333,11 @@ function alEstado(m) {
   if (otraRonda) {
     s.verificacion = null;
     decir('');
+    if (s.todosPerdieron) {
+      decir(AVISO_TODOS_PERDIERON);
+      ui.mensaje.classList.add('aviso');
+      anunciar(AVISO_TODOS_PERDIERON);
+    }
   }
   ui.pie.classList.toggle('gano', !!s.lugar && s.fase === FASE.CANTANDO);
   if (otraTabla) {
@@ -597,7 +613,7 @@ function decir(texto, gano = false) {
   mensajeTemporalHasta = texto && enGracia() ? Date.now() + 3000 : 0;
   ui.mensaje.textContent = texto;
   ui.mensaje.classList.toggle('gano', gano);
-  ui.mensaje.classList.remove('urgente');
+  ui.mensaje.classList.remove('urgente', 'aviso');
   ui.pie.classList.toggle('gano', gano);
   if (!texto) pintarMensajeGracia();
 }
@@ -799,3 +815,11 @@ setInterval(() => {
 }, 250);
 
 conectar();
+
+// Las cartas miden sus nombres con la fuente que hay al pintarlas. Si Alfa Slab One llega
+// después, se vuelven a pintar para que cada nombre quepa en su banda con la fuente real.
+document.fonts?.ready.then(() => {
+  if (!s.huella) return;
+  if (s.tabla.length) construirTabla();
+  pintarTodo(false);
+});

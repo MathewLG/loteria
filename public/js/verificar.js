@@ -104,6 +104,8 @@ async function verificar(clave) {
     return;
   }
   const ronda = await r.json();
+  // Los nombres de las cartas se miden con la fuente ya cargada para que quepan en su banda.
+  await document.fonts?.ready;
   const v = verificarRonda(ronda);
   claveActual = ronda.clave || clave;
   marcarElegida();
