@@ -27,7 +27,7 @@ test('el mensaje de ganadores va y viene', () => {
   const porEstado = new Array(33).fill(0);
   porEstado[14] = 3;
   const lista = [{ lugar: 1, apodo: codigoDeApodo('Nopal Valiente 123')! }, { lugar: 2, apodo: SIN_APODO }];
-  const m = decodificar(codificarGanadores(9, 40, lista, porEstado));
+  const m = decodificar(codificarGanadores(9, 40, lista, porEstado)) as any;
   assert.deepEqual({ ronda: m.ronda, total: m.total, lista: m.lista, jalisco: m.porEstado[14] }, { ronda: 9, total: 40, lista, jalisco: 3 });
 });
 
