@@ -362,6 +362,7 @@ a:hover { color: var(--tinta); }
 @container (max-width: 420px) { .ganadores-lista { columns: 1; } }
 .ganadores-lista .tuyo { font-weight: 700; }
 .ganador-tu { color: var(--grana); }
+.ganador-estado { color: var(--tinta-suave); font-weight: 400; }
 .ganadores-mas, .ganadores-nadie { color: var(--tinta-suave); font-size: 15px; }
 .mapa-ganadores { margin: 4px 0 0; }
 .mapa-ganadores figcaption { font-size: 14px; font-weight: 700; margin-bottom: 4px; }

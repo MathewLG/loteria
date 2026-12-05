@@ -589,11 +589,11 @@ export class Motor {
   /** Los primeros ganadores con su apodo y cuántos hubo por estado, para la pantalla final. */
   private mensajeGanadores(e: EstadoSala, g: Ganadores): Uint8Array {
     const porEstado = new Array<number>(CASILLAS_DE_ESTADO).fill(0);
-    const primeros: { lugar: number; apodo: number }[] = [];
+    const primeros: { lugar: number; apodo: number; estado: number }[] = [];
     for (const [token, lugar] of g.lugares) {
       const [apodo, estado] = g.detalles.get(token) ?? [SIN_APODO, 0];
       porEstado[estadoValido(estado)] += 1;
-      if (lugar <= MAX_GANADORES_LISTA) primeros.push({ lugar, apodo });
+      if (lugar <= MAX_GANADORES_LISTA) primeros.push({ lugar, apodo, estado: estadoValido(estado) });
     }
     primeros.sort((x, y) => x.lugar - y.lugar);
     return codificarGanadores(e.ronda, g.lugares.size, primeros, porEstado);

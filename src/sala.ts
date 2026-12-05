@@ -118,7 +118,7 @@ export class Sala extends DurableObject<Env> {
     const [cliente, servidor] = [par[0], par[1]];
     this.ctx.acceptWebSocket(servidor);
     // El estado sale de la ubicación aproximada que Cloudflare deduce de la conexión; no se guarda,
-    // vive en la conexión y solo se usa para contar ganadores por estado.
+    // vive en la conexión y solo se usa en la pantalla de ganadores.
     const cf = peticion.cf as { country?: string; regionCode?: string } | undefined;
     await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url), origenDe(url, cf?.country, cf?.regionCode));
     return new Response(null, { status: 101, webSocket: cliente });

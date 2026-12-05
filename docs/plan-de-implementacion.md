@@ -313,7 +313,7 @@ Tareas:
 
 ### HU-20 · Mapa de ganadores · RF-12
 *Como jugador quiero ver de qué estados juega la gente, para sentir el tamaño del juego.*
-- [x] T-20.1 Estado aproximado de la conexión según Cloudflare, sin pedir ubicación ni guardarla; el mapa solo cuenta, nunca junta estado y apodo (S)
+- [x] T-20.1 Estado aproximado de la conexión según Cloudflare, sin pedir ubicación ni guardarla; se muestra junto al apodo de los primeros ganadores y en el mapa (S)
 - [x] T-20.2 Mapa por estado al final de la ronda: cartograma de cuadros en la pantalla final (M)
 
 ### HU-21 · Salas privadas
