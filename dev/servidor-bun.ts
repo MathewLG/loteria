@@ -2,9 +2,9 @@
 // Úsalo si no quieres instalar wrangler. La ruta oficial es `npm run dev`.
 
 import { join, normalize } from 'node:path';
-import { Motor, TOKEN_VALIDO, reanudarDeUrl, type Adjunto, type Conexion, type Reanudar, type RegistroRonda } from '../src/motor.ts';
+import { Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Origen, type Reanudar, type RegistroRonda } from '../src/motor.ts';
 
-type Datos = { token: string; reanudar: Reanudar | undefined; adjunto: Adjunto | null };
+type Datos = { token: string; reanudar: Reanudar | undefined; origen: Origen; adjunto: Adjunto | null };
 type Socket = import('bun').ServerWebSocket<Datos>;
 
 const PUERTO = Number(process.env.PORT ?? 8787);
@@ -82,7 +82,7 @@ Bun.serve<Datos, never>({
           headers: { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(rechazo.reintentarEnMs / 1000)) },
         });
       }
-      if (servidor.upgrade(peticion, { data: { token, reanudar: reanudarDeUrl(url), adjunto: null } })) return undefined;
+      if (servidor.upgrade(peticion, { data: { token, reanudar: reanudarDeUrl(url), origen: origenDe(url), adjunto: null } })) return undefined;
       return new Response('Se esperaba una conexión WebSocket', { status: 426 });
     }
     if (url.pathname.startsWith('/api/rondas/')) {
@@ -101,7 +101,7 @@ Bun.serve<Datos, never>({
   websocket: {
     async open(ws) {
       sockets.add(ws);
-      await motor.conectar(conexionDe(ws), ws.data.token, ws.data.reanudar);
+      await motor.conectar(conexionDe(ws), ws.data.token, ws.data.reanudar, ws.data.origen);
     },
     async message(ws, mensaje) {
       if (typeof mensaje === 'string') return;

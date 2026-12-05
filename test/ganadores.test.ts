@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { htmlListaGanadores, htmlMapaGanadores } from '../public/js/ganadores.js';
+import { SIN_APODO, codificarGanadores, decodificar } from '../public/js/protocolo.js';
+import { codigoDeApodo, generarApodo, apodoDeCodigo } from '../public/js/apodos.js';
+import { ESTADOS, estadoDe } from '../public/js/estados.js';
+
+test('cada apodo generado viaja como código y vuelve igual', () => {
+  for (let i = 0; i < 300; i++) {
+    const apodo = generarApodo();
+    assert.equal(apodoDeCodigo(codigoDeApodo(apodo)!), apodo);
+  }
+  assert.equal(codigoDeApodo('Tortilla Risueño 482'), null, 'sin concordancia no es un apodo válido');
+  assert.equal(codigoDeApodo('<script> Valiente 100'), null);
+  assert.equal(apodoDeCodigo(0xffffffff), null);
+});
+
+test('los estados ocupan cuadros distintos y Cloudflare se traduce a su número', () => {
+  assert.equal(new Set(ESTADOS.map((e) => `${e.c},${e.f}`)).size, 32);
+  assert.equal(ESTADOS[estadoDe('MX', 'JAL') - 1].nombre, 'Jalisco');
+  assert.equal(ESTADOS[estadoDe('MX', 'DIF') - 1].codigo, 'CMX');
+  assert.equal(estadoDe('MX', 'XXX'), 0);
+  assert.equal(estadoDe('US', 'CA'), 0);
+});
+
+test('el mensaje de ganadores va y viene', () => {
+  const porEstado = new Array(33).fill(0);
+  porEstado[14] = 3;
+  const lista = [{ lugar: 1, apodo: codigoDeApodo('Nopal Valiente 123')! }, { lugar: 2, apodo: SIN_APODO }];
+  const m = decodificar(codificarGanadores(9, 40, lista, porEstado)) as any;
+  assert.deepEqual({ ronda: m.ronda, total: m.total, lista: m.lista, jalisco: m.porEstado[14] }, { ronda: 9, total: 40, lista, jalisco: 3 });
+});
+
+test('la lista marca al jugador, nombra "Jugador" a quien no mandó apodo y cuenta los demás', () => {
+  const html = htmlListaGanadores({ total: 12, lista: [{ lugar: 1, apodo: codigoDeApodo('Nopal Valiente 123') }, { lugar: 2, apodo: SIN_APODO }] }, 1);
+  assert.match(html, /Nopal Valiente 123 <span class="ganador-tu">\(tú\)<\/span>/);
+  assert.match(html, /Jugador/);
+  assert.match(html, /y 10 ganadores más/);
+  assert.match(htmlListaGanadores({ total: 0, lista: [] }, 0), /Nadie llenó su carta/);
+});
+
+test('el mapa colorea los estados con ganadores y lo resume en texto', () => {
+  const porEstado = new Array(33).fill(0);
+  porEstado[estadoDe('MX', 'JAL')] = 4;
+  porEstado[estadoDe('MX', 'YUC')] = 1;
+  porEstado[0] = 2;
+  const html = htmlMapaGanadores(porEstado);
+  assert.equal((html.match(/mapa-nivel-2/g) ?? []).length, 1, 'Jalisco, el de más ganadores');
+  assert.equal((html.match(/mapa-nivel-1/g) ?? []).length, 1, 'Yucatán');
+  assert.match(html, /Jalisco 4, Yucatán 1, fuera de México o sin dato 2/);
+  assert.equal(htmlMapaGanadores(new Array(33).fill(0)), '', 'sin ganadores no hay mapa');
+});

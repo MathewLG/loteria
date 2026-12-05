@@ -1,11 +1,12 @@
 import {
-  T, FASE, MOTIVO, decodificar, codificarElijo, codificarLoteria,
+  T, FASE, MOTIVO, decodificar, codificarApodo, codificarElijo, codificarLoteria,
 } from './protocolo.js';
 import { aHex, igualesBytes } from './baraja.js';
 import { NOMBRES, SVG_FRIJOL, svgCarta, svgReverso } from './cartas.js';
 import { RACHA_VACIA, registrarToque } from './frijoles.js';
 import { gritoPara } from './versos.js';
-import { generarApodo } from './apodos.js';
+import { codigoDeApodo, generarApodo } from './apodos.js';
+import { htmlListaGanadores, htmlMapaGanadores } from './ganadores.js';
 import { agacharMusica, sonar } from './audio.js';
 import './menu-audio.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
@@ -42,6 +43,7 @@ const ui = {
   finTitulo: $('fin-titulo'),
   finResultado: $('fin-resultado'),
   finVerificacion: $('fin-verificacion'),
+  finGanadores: $('fin-ganadores'),
   finSiguiente: $('fin-siguiente'),
   historial: $('historial'),
   historialLista: $('historial-lista'),
@@ -53,6 +55,8 @@ const s = {
   conectado: false,
   // La ronda anterior terminó porque todos gritaron en falso: se avisa durante la espera.
   todosPerdieron: false,
+  // Los primeros ganadores y el conteo por estado de la ronda que acaba de terminar.
+  ganadoresFin: null,
   ronda: 0,
   fase: -1,
   figura: 0,
@@ -102,6 +106,9 @@ ui.botonApodo.addEventListener('click', () => {
   apodo = generarApodo();
   guardado.escribir('loteria:apodo', apodo);
   ui.apodo.textContent = apodo;
+  // La sala lo usa si ganas; la próxima conexión ya lo lleva en la URL.
+  const codigo = codigoDeApodo(apodo);
+  if (codigo !== null && ws && ws.readyState === WebSocket.OPEN) ws.send(codificarApodo(codigo));
   anunciar(`Tu nuevo apodo es ${apodo}.`);
 });
 
@@ -136,6 +143,8 @@ function guardarPase(ronda, carta, pase) {
 function parametrosDeVuelta() {
   const carta = cartaPreferida();
   let vuelta = `&c=${carta}`;
+  const codigo = codigoDeApodo(apodo);
+  if (codigo !== null) vuelta += `&a=${codigo}`;
   try {
     const g = JSON.parse(guardado.leer('loteria:pase') ?? 'null');
     if (g && Number.isInteger(g.ronda) && g.carta === carta && /^[0-9a-f]{32}$/.test(g.pase)) {
@@ -296,6 +305,11 @@ function manejar(m) {
         decir('Esta ronda ya no está en juego.');
       }
       actualizarBoton();
+      break;
+    case T.GANADORES:
+      if (m.ronda !== s.ronda) return;
+      s.ganadoresFin = m;
+      pintarFin();
       break;
     case T.FIN:
       if (m.ronda !== s.ronda) return;
@@ -775,6 +789,11 @@ function pintarFin() {
   if (!terminada) return;
   ui.finTitulo.textContent = `Terminó la ronda ${s.ronda}`;
   ui.finResultado.textContent = textoResultado();
+  const ganadores = s.ganadoresFin?.ronda === s.ronda ? s.ganadoresFin : null;
+  ui.finGanadores.hidden = !ganadores;
+  ui.finGanadores.innerHTML = ganadores
+    ? `<h3>Ganadores</h3>${htmlListaGanadores(ganadores, s.lugar)}${htmlMapaGanadores(ganadores.porEstado)}`
+    : '';
   const v = s.verificacion;
   if (v) {
     const enlace = `/verificar.html?clave=${encodeURIComponent(claveDeRonda(s.ronda, v.huella))}`;
