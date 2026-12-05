@@ -18,8 +18,8 @@ test('cada apodo generado viaja como código y vuelve igual', () => {
 
 test('cada estado tiene contorno y punto para su número, y Cloudflare se traduce a su número', () => {
   for (const { codigo } of ESTADOS) {
-    assert.match(TRAZOS[codigo], /^M[\d. ]+Z/, codigo);
-    const [x, y] = ETIQUETAS[codigo];
+    assert.match((TRAZOS as Record<string, string>)[codigo], /^M[\d. ]+Z/, codigo);
+    const [x, y] = (ETIQUETAS as Record<string, number[]>)[codigo];
     assert.ok(x >= 0 && x <= MAPA_ANCHO && y >= 0 && y <= MAPA_ALTO, codigo);
   }
   assert.equal(Object.keys(TRAZOS).length, 32);
