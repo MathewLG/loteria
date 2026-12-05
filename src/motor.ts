@@ -384,6 +384,7 @@ export class Motor {
       g.descalificadosPendientes.add(a.token);
       c.guardarAdjunto(a);
       c.enviar(codificarResultado(false, MOTIVO.DESCALIFICADO, 0));
+      if (this.todosPerdieron(e, g)) return this.terminar(e, 0);
       if (ahora - g.ultimoGuardado >= 1000 || g.descalificadosPendientes.size >= MAX_POR_LOTE) await this.guardarGanadores();
       return;
     }
@@ -424,7 +425,9 @@ export class Motor {
       e.inicio = this.env.ahora();
       await this.cantar(e);
     } else if (e.fase === FASE.CANTANDO) {
-      if (e.cantadas < this.cfg.catalogo) await this.cantar(e);
+      // Si se fueron los que podían ganar y solo quedan descalificados, no tiene caso seguir cantando.
+      if (this.todosPerdieron(e, await this.ganadoresDe(e.ronda))) await this.terminar(e, 0);
+      else if (e.cantadas < this.cfg.catalogo) await this.cantar(e);
       else await this.terminar(e);
     } else {
       await this.nuevaRonda(e, true);
@@ -448,14 +451,32 @@ export class Motor {
     this.difundir(conexiones, codificarStats(conexiones.length, e.ganadores));
   }
 
-  private async terminar(e: EstadoSala): Promise<void> {
+  /**
+   * Todos los jugadores conectados gritaron ¡Lotería! en falso y nadie ganó: ya nadie puede
+   * ganar la ronda. Los espectadores no cuentan, y quien trae el adjunto de una ronda anterior
+   * juega en esta, así que todavía puede ganar.
+   */
+  private todosPerdieron(e: EstadoSala, g: Ganadores): boolean {
+    if (g.lugares.size > 0) return false;
+    let descalificados = 0;
+    for (const c of this.env.conexiones()) {
+      const a = c.adjunto();
+      if (!a || a.espectador) continue;
+      if (a.ronda === e.ronda && (a.descalificado || g.descalificados.has(a.token))) descalificados += 1;
+      else return false;
+    }
+    return descalificados > 0;
+  }
+
+  /** Cierra la ronda. Con `finMs` = 0 la siguiente empieza de inmediato, con su cuenta regresiva. */
+  private async terminar(e: EstadoSala, finMs = this.cfg.finMs): Promise<void> {
     e.fase = FASE.TERMINADA;
     const fin = this.env.ahora();
-    e.siguienteEn = fin + this.cfg.finMs;
+    e.siguienteEn = fin + finMs;
     await this.env.escribir(CLAVE_ESTADO, e);
-    await this.env.programarAlarma(this.cfg.finMs);
+    await this.env.programarAlarma(finMs);
     const semilla = deHex(e.semilla);
-    this.difundir(this.env.conexiones(), codificarFin(e.ronda, e.ganadores, semilla, this.cfg.finMs));
+    this.difundir(this.env.conexiones(), codificarFin(e.ronda, e.ganadores, semilla, finMs));
     if (this.env.guardarRonda) {
       try {
         await this.env.guardarRonda({
