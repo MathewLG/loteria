@@ -9,9 +9,11 @@ export const T = {
   FIN: 0x14,       // sala → todos: fin de ronda y semilla revelada
   ELECCION: 0x15,  // sala → jugador: respuesta a ELIJO, 19 bytes (con el pase)
   GANADORES: 0x16, // sala → todos: al final, los primeros ganadores y cuántos hubo por estado
+  TU_ESTADO: 0x17, // sala → jugador: el estado con el que cuenta, 3 bytes
   LOTERIA: 0x20,   // jugador → sala: reclamo con su tabla marcada
   ELIJO: 0x21,     // jugador → sala: elige una de las tablas ofrecidas, 4 bytes
   APODO: 0x22,     // jugador → sala: su apodo cambió, 5 bytes
+  MI_ESTADO: 0x23, // jugador → sala: el estado que eligió, 2 bytes
 };
 
 export const FASE = { ESPERA: 0, CANTANDO: 1, TERMINADA: 2 };
@@ -211,6 +213,20 @@ export function codificarGanadores(ronda, total, lista, porEstado) {
   return b;
 }
 
+/**
+ * TU_ESTADO, sala → jugador: [0x17, estado u8, elegido u8]. estado es 1..32, o 0 si es de fuera
+ * de México, no se sabe o prefirió no decir. elegido = 1 si lo eligió el jugador, 0 si es el que
+ * Cloudflare dedujo de la conexión.
+ */
+export function codificarTuEstado(estado, elegido) {
+  return Uint8Array.of(T.TU_ESTADO, estado, elegido ? 1 : 0);
+}
+
+/** MI_ESTADO, jugador → sala: [0x23, estado u8], 0..32 (0 = prefiero no decir). */
+export function codificarMiEstado(estado) {
+  return Uint8Array.of(T.MI_ESTADO, estado);
+}
+
 /** APODO, jugador → sala: [0x22, código de apodo u32]. */
 export function codificarApodo(codigo) {
   const b = new Uint8Array(5);
@@ -304,6 +320,12 @@ export function decodificar(datos) {
         for (; p < b.length; p += 2) porEstado.push(v.getUint16(p, true));
         return { tipo, ronda: v.getUint16(1, true), total: v.getUint32(3, true), lista, porEstado };
       }
+      case T.TU_ESTADO:
+        if (b.length !== 3) return null;
+        return { tipo, estado: b[1], elegido: b[2] === 1 };
+      case T.MI_ESTADO:
+        if (b.length !== 2) return null;
+        return { tipo, estado: b[1] };
       case T.APODO:
         if (b.length !== 5) return null;
         return { tipo, apodo: v.getUint32(1, true) };

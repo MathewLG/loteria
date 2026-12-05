@@ -70,7 +70,9 @@
 
   <div class="pie" id="pie">
     <p class="apodo" id="apodo-linea" hidden>
-      Juegas como <b id="apodo"></b>
+      <span><span id="apodo-prefijo">Juegas como </span><b id="apodo"></b></span>
+      <span class="apodo-desde" id="apodo-desde">desde <select class="selector-estado" id="selector-estado" aria-label="Tu estado, para el mapa de ganadores"></select></span>
+      <span class="apodo-estado" id="apodo-estado"></span>
       <button class="boton-enlace" id="boton-apodo" type="button">Cambiar apodo</button>
     </p>
     <p class="mensaje" id="mensaje" aria-live="polite"></p>

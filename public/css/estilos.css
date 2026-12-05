@@ -126,6 +126,24 @@ a:hover { color: var(--tinta); }
 @keyframes avance { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .sala-info { margin: 0; font-size: 14px; color: var(--tinta-suave); }
 .apodo { margin: 0; font-size: 15px; line-height: 1.3; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 6px; }
+.apodo-estado { color: var(--tinta-suave); white-space: nowrap; }
+/* El estado se cambia como un enlace del texto: el selector nativo da la lista accesible en cada teléfono. */
+.selector-estado {
+  min-height: 44px;
+  max-width: 13em;
+  /* Del ancho del estado elegido, no del más largo de la lista (donde el navegador lo permite). */
+  field-sizing: content;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--anil);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.selector-estado:focus-visible { outline: 3px solid var(--anil); outline-offset: 2px; }
 
 /* ---- Zona de la tabla: se ajusta al alto disponible ---- */
 .tabla-zona {
@@ -365,16 +383,9 @@ a:hover { color: var(--tinta); }
 .ganador-estado { color: var(--tinta-suave); font-weight: 400; }
 .ganadores-mas, .ganadores-nadie { color: var(--tinta-suave); font-size: 15px; }
 .mapa-ganadores { margin: 4px 0 0; }
-.mapa-ganadores figcaption { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-.mapa-ganadores svg { display: block; width: 100%; max-width: 330px; height: auto; margin: 0 auto; }
-.mapa-ganadores rect { stroke: var(--tinta); stroke-width: 1.2; }
-.mapa-nivel-0 rect { fill: var(--mantel); stroke: var(--apagado); }
-.mapa-nivel-1 rect { fill: var(--cempa); }
-.mapa-nivel-2 rect { fill: var(--grana); }
-.mapa-codigo { font: 700 7.5px 'Atkinson Hyperlegible', sans-serif; text-anchor: middle; fill: var(--tinta); }
-.mapa-nivel-0 .mapa-codigo { fill: var(--tinta-suave); }
-.mapa-cuenta { font: 400 10px 'Alfa Slab One', serif; text-anchor: middle; fill: var(--tinta); }
-.mapa-nivel-2 .mapa-codigo, .mapa-nivel-2 .mapa-cuenta { fill: var(--papel); }
+.mapa-ganadores svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+.mapa-cuenta { font: 400 15px 'Alfa Slab One', serif; text-anchor: middle; fill: var(--tinta); }
+.mapa-titulo { font: 400 26px 'Alfa Slab One', serif; text-anchor: middle; fill: var(--tinta); }
 .mapa-resumen { margin: 4px 0 0; font-size: 14px; color: var(--tinta-suave); text-align: center; }
 .verificacion { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.35; }
 .verificacion p { margin: 0; }

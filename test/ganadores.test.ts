@@ -4,6 +4,7 @@ import { htmlListaGanadores, htmlMapaGanadores } from '../public/js/ganadores.js
 import { SIN_APODO, codificarGanadores, decodificar } from '../public/js/protocolo.js';
 import { codigoDeApodo, generarApodo, apodoDeCodigo } from '../public/js/apodos.js';
 import { ESTADOS, estadoDe } from '../public/js/estados.js';
+import { ETIQUETAS, MAPA_ALTO, MAPA_ANCHO, TRAZOS } from '../public/js/mapa-mexico.js';
 
 test('cada apodo generado viaja como código y vuelve igual', () => {
   for (let i = 0; i < 300; i++) {
@@ -15,8 +16,13 @@ test('cada apodo generado viaja como código y vuelve igual', () => {
   assert.equal(apodoDeCodigo(0xffffffff), null);
 });
 
-test('los estados ocupan cuadros distintos y Cloudflare se traduce a su número', () => {
-  assert.equal(new Set(ESTADOS.map((e) => `${e.c},${e.f}`)).size, 32);
+test('cada estado tiene contorno y punto para su número, y Cloudflare se traduce a su número', () => {
+  for (const { codigo } of ESTADOS) {
+    assert.match((TRAZOS as Record<string, string>)[codigo], /^M[\d. ]+Z/, codigo);
+    const [x, y] = (ETIQUETAS as Record<string, number[]>)[codigo];
+    assert.ok(x >= 0 && x <= MAPA_ANCHO && y >= 0 && y <= MAPA_ALTO, codigo);
+  }
+  assert.equal(Object.keys(TRAZOS).length, 32);
   assert.equal(ESTADOS[estadoDe('MX', 'JAL') - 1].nombre, 'Jalisco');
   assert.equal(ESTADOS[estadoDe('MX', 'DIF') - 1].codigo, 'CMX');
   assert.equal(estadoDe('MX', 'XXX'), 0);
@@ -46,8 +52,9 @@ test('el mapa colorea los estados con ganadores y lo resume en texto', () => {
   porEstado[estadoDe('MX', 'YUC')] = 1;
   porEstado[0] = 2;
   const html = htmlMapaGanadores(porEstado);
-  assert.equal((html.match(/mapa-nivel-2/g) ?? []).length, 1, 'Jalisco, el de más ganadores');
-  assert.equal((html.match(/mapa-nivel-1/g) ?? []).length, 1, 'Yucatán');
+  assert.equal((html.match(/fill="#B8322A"/g) ?? []).length, 1, 'Jalisco, el de más ganadores, en grana');
+  assert.equal((html.match(/fill="#E3A21A"/g) ?? []).length, 1, 'Yucatán en cempasúchil');
+  assert.equal((html.match(/class="mapa-cuenta"/g) ?? []).length, 2, 'un frijol por estado con ganadores');
   assert.match(html, /Jalisco 4, Yucatán 1, fuera de México o sin dato 2/);
   assert.equal(htmlMapaGanadores(new Array(33).fill(0)), '', 'sin ganadores no hay mapa');
 });
