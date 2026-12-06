@@ -804,6 +804,12 @@ ui.selectorEstado.addEventListener('change', () => {
 });
 
 function pintarInfo() {
+  // Mientras conecta (también al cambiar de sala) no se muestran los datos de la sala anterior.
+  if (!s.conectado) {
+    ui.infoSala.textContent = salaLocal ? 'Sin internet · preparando la partida…' : 'Conectando con la sala…';
+    pintarApodo();
+    return;
+  }
   const gente = `${s.jugadores} ${s.jugadores === 1 ? 'jugador' : 'jugadores'}`;
   const ganadores = s.fase === FASE.CANTANDO && s.ganadores > 0 ? ` · ${s.ganadores} ${s.ganadores === 1 ? 'ganador' : 'ganadores'}` : '';
   const marcadas = s.fase === FASE.CANTANDO && !s.espectador ? ` · ${contarFrijoles(s.marcadas)} de 16 frijoles` : '';
