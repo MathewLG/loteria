@@ -367,6 +367,12 @@ a:hover { color: var(--tinta); }
 .fin p { margin: 0; line-height: 1.35; }
 .fin-resultado { font-size: 16px; }
 .fin-siguiente { color: var(--tinta-suave); font-size: 15px; }
+/* Aviso para agregar el juego a la pantalla de inicio: al pie de la hoja de fin. */
+.instalar { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 2px solid var(--tinta); }
+.instalar h3 { margin: 0; font-family: 'Alfa Slab One', serif; font-weight: 400; font-size: 17px; }
+.instalar p { color: var(--tinta-suave); font-size: 15px; }
+.instalar strong { color: var(--tinta); }
+.instalar-botones { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Ganadores: los primeros con su lugar, y el mapa de cuántos hubo por estado. */
 .fin-ganadores { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 2px solid var(--tinta); border-bottom: 2px solid var(--tinta); }
 .fin-ganadores h3 { margin: 0; font-family: 'Alfa Slab One', serif; font-weight: 400; font-size: 17px; }

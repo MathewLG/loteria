@@ -10,6 +10,7 @@ import { htmlListaGanadores, htmlMapaGanadores } from './ganadores.js';
 import { ESTADOS } from './estados.js';
 import { agacharMusica, sonar } from './audio.js';
 import './menu-audio.js';
+import './instalar.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
 import { duracionAproximada, msHastaSiguienteRonda, textoBoton } from './estado-ui.js';
 

@@ -23,7 +23,7 @@ const LINEA = `fill="none" stroke="${TINTA}" stroke-width="3.5" stroke-linejoin=
 const rayos = (cierre) => Array.from({ length: 12 }, (_, i) =>
   `<path d="M-9 -44 L0 -72 L9 -44${cierre}" transform="rotate(${i * 30})"/>`).join('');
 
-const ARTE = {
+export const ARTE = {
   1: `<g transform="translate(2.5 2)">
 <path d="M62 168 C40 152 34 118 48 90 C54 112 62 126 74 134 Z" fill="#2F4F8F"/>
 <path d="M60 162 C34 156 24 130 30 104 C42 124 52 138 70 146 Z" fill="#4E7A34"/>

@@ -11,7 +11,8 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] MVP local: sala en Durable Object, cliente web, frijoles, baraja verificable, bots
 - [ ] Arte de las 39 cartas que faltan
 - [ ] Fase 0: prueba de carga con 5,000 clientes y medición de cuotas gratuitas
-- [ ] Audio del gritón, PWA instalable, Turnstile
+- [x] Instalable en la pantalla de inicio del teléfono
+- [ ] Audio del gritón, Turnstile
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
 
 ## MVP local
@@ -56,6 +57,12 @@ npm run dev:telefono
 ```
 
 Abre `http://<IP de tu laptop>:8787` desde el teléfono, en la misma red Wi-Fi.
+
+### En la pantalla de inicio
+
+El juego se puede agregar a la pantalla de inicio del teléfono y se abre a pantalla completa, como una app. `public/manifest.webmanifest` lo describe, y al terminar cada ronda la hoja de resultados explica cómo agregarlo (`public/js/instalar.js`): en Android con un botón, en iPhone diciendo dónde tocar en Safari. El aviso no sale en computadora, si ya está instalado o si alguien lo cerró.
+
+Los íconos son el arte de El Corazón. Los dibuja `node scripts/iconos.mjs`; hay que correrlo otra vez si cambia esa carta y subir los PNG que escribe.
 
 ### Cambiar la velocidad
 
@@ -102,5 +109,5 @@ test/                Pruebas con node:test
 
 - La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio. Por ahora 15 cartas tienen dibujo; las demás se ven con su número y la leyenda "arte pendiente".
 - Una ronda completa dura unos 5 minutos y medio (54 cartas a 6 segundos). Para probar más rápido, baja `CARTA_MS`.
-- Una sola sala, sin Turnstile, sin audio y sin instalación como PWA.
+- Una sola sala, sin Turnstile y sin la voz del gritón. Instalada en el teléfono, necesita internet igual que en el navegador: no hay modo sin conexión.
 - Las tipografías vienen de Google Fonts; sin internet se ven con la tipografía del sistema.
