@@ -12,6 +12,7 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [ ] Arte de las 39 cartas que faltan
 - [ ] Fase 0: prueba de carga con 5,000 clientes y medición de cuotas gratuitas
 - [x] Instalable en la pantalla de inicio del teléfono
+- [x] Se abre y se juega sin internet, contra jugadores simulados
 - [ ] Audio del gritón, Turnstile
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
 
@@ -64,6 +65,18 @@ El juego se puede agregar a la pantalla de inicio del teléfono y se abre a pant
 
 Los íconos son el arte de El Corazón. Los dibuja `node scripts/iconos.mjs`; hay que correrlo otra vez si cambia esa carta y subir los PNG que escribe.
 
+### Sin internet
+
+La primera vez que se abre con internet, el service worker (`public/sw.js`) guarda el juego entero en el teléfono, fuentes incluidas. Con internet siempre pide todo a la red primero, así que nunca se queda con una versión vieja; sin internet usa lo guardado.
+
+Si no hay red al abrir, el juego empieza solo una partida en el teléfono. Si la red se cae a media ronda, el aviso de conexión ofrece **Jugar sin internet**. Al terminar cada ronda sin internet, si ya volvió la red, la hoja de fin ofrece **Ir a la sala**.
+
+La partida sin internet corre el mismo motor de la sala (`src/motor.ts`) dentro del navegador (`public/js/sala-local.js`), contra entre 8 y 24 jugadores simulados que usan el mismo código que `npm run bots` (`public/js/bot.js`). Como la baraja la revuelve el propio teléfono, al final no se muestra la comprobación de la baraja.
+
+`scripts/construir.mjs` compila el motor para el navegador y escribe la lista de archivos que guarda el service worker, en `public/generado/` (no va en el repositorio). Lo corren solos `npm run dev`, `npm run deploy` y `npm test`; a mano es `npm run construir`.
+
+Para probarlo en local: abre el juego una vez, y luego en las herramientas de desarrollo del navegador marca la red como *Offline* y recarga.
+
 ### Cambiar la velocidad
 
 En `wrangler.jsonc`, sección `vars`: `ESPERA_MS` (antes de la ronda), `CARTA_MS` (entre cartas) y `FIN_MS` (pantalla de resultados).
@@ -88,12 +101,18 @@ public/            Lo que ve el jugador (estático, sin compilar)
   js/protocolo.js  Mensajes binarios y figuras. Lo usan servidor, navegador y bots
   js/cartas.js     Nombres tradicionales y arte propio de las cartas, en SVG
   js/app.js        El juego en el navegador
+  js/sala-local.js La sala sin internet: el motor y jugadores simulados en el teléfono
+  js/bot.js        Un jugador simulado. Lo usan la sala sin internet y scripts/bots.mjs
+  sw.js            Service worker: guarda el juego para abrirlo sin internet
+  fuentes/         Alfa Slab One y Atkinson Hyperlegible, con sus licencias (OFL)
+  generado/        Lo escribe scripts/construir.mjs; no va en el repositorio
 src/
   motor.ts         Reglas de la sala, independiente del runtime
   sala.ts          Adaptador a Durable Object con WebSockets hibernables y alarmas
   worker.ts        Entrada: manda /ws a la sala
 dev/servidor-bun.ts  El mismo motor con Bun
 scripts/bots.mjs     Jugadores simulados
+scripts/construir.mjs  Motor para el navegador y lista de archivos del service worker
 test/                Pruebas con node:test
 ```
 
@@ -109,5 +128,5 @@ test/                Pruebas con node:test
 
 - La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio. Por ahora 15 cartas tienen dibujo; las demás se ven con su número y la leyenda "arte pendiente".
 - Una ronda completa dura unos 5 minutos y medio (54 cartas a 6 segundos). Para probar más rápido, baja `CARTA_MS`.
-- Una sola sala, sin Turnstile y sin la voz del gritón. Instalada en el teléfono, necesita internet igual que en el navegador: no hay modo sin conexión.
-- Las tipografías vienen de Google Fonts; sin internet se ven con la tipografía del sistema.
+- Una sola sala, sin Turnstile y sin la voz del gritón.
+- Sin internet se juega solo contra jugadores simulados: varios teléfonos no pueden jugar juntos sin la sala en línea. Para eso, en una misma red Wi-Fi, está `npm run dev:telefono`.
