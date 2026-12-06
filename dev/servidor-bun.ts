@@ -95,8 +95,12 @@ Bun.serve<Datos, never>({
     }
     const ruta = normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
     if (ruta.includes('..')) return new Response('No encontrado', { status: 404 });
-    const archivo = Bun.file(join(PUBLICO, ruta));
-    return (await archivo.exists()) ? new Response(archivo) : new Response('No encontrado', { status: 404 });
+    // Como Cloudflare: las páginas se piden sin .html (/verificar sirve verificar.html).
+    for (const candidata of [ruta, `${ruta}.html`]) {
+      const archivo = Bun.file(join(PUBLICO, candidata));
+      if (await archivo.exists()) return new Response(archivo);
+    }
+    return new Response('No encontrado', { status: 404 });
   },
   websocket: {
     async open(ws) {

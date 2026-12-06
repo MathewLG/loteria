@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      # Las pruebas usan el motor compilado para el navegador (scripts/construir.mjs, con esbuild).
+      - run: npm ci --no-audit --no-fund
       - run: npm test
 
   tipos:
@@ -31,4 +34,5 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx wrangler types
+      - run: npm run construir
       - run: npx tsc --noEmit

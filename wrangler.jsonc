@@ -6,6 +6,9 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public" },
+  // Antes de `wrangler dev` y `wrangler deploy`: genera public/generado/ (motor para jugar
+  // sin internet y lista de archivos del service worker). Ver scripts/construir.mjs.
+  "build": { "command": "node scripts/construir.mjs", "watch_dir": "src" },
   "durable_objects": {
     "bindings": [{ "name": "SALA", "class_name": "Sala" }]
   },
