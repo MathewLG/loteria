@@ -13,6 +13,7 @@ import './menu-audio.js';
 import './instalar.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
 import { duracionAproximada, msHastaSiguienteRonda, textoBoton } from './estado-ui.js';
+import { NUMERO_BOTS, VELOCIDADES, velocidadValida } from './velocidades.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -22,6 +23,10 @@ const ui = {
   sinInternet: $('boton-sin-internet'),
   volverSala: $('volver-sala'),
   botonVolverSala: $('boton-volver-sala'),
+  botonMenu: $('boton-menu'),
+  menu: $('menu-juego'),
+  menuCerrar: $('menu-juego-cerrar'),
+  menuNota: $('menu-nota'),
   botonHistorial: $('boton-historial'),
   contadorCantadas: $('contador-cantadas'),
   cantorCarta: $('cantor-carta'),
@@ -175,6 +180,11 @@ function parametrosDeVuelta() {
 let ws = null;
 /** La sala del teléfono mientras se juega sin internet; null con la sala en línea. */
 let salaLocal = null;
+/** El jugador eligió jugar sin internet en el menú (no llegó ahí porque se cayó la red). */
+let localElegido = false;
+const CLAVE_MODO = 'loteria:modo';
+const CLAVE_VELOCIDAD = 'loteria:velocidad';
+const velocidadElegida = () => velocidadValida(guardado.leer(CLAVE_VELOCIDAD));
 let abrio = false;
 let intentos = 0;
 let temporizadorReconexion = 0;
@@ -199,22 +209,34 @@ function conectar() {
   este.addEventListener('close', () => { if (ws === este) alCerrar(); });
 }
 
-/** Pasa de la sala en línea a la del teléfono (local = true) o de regreso. */
-async function cambiarModo(local) {
-  if (local === !!salaLocal) return;
+/**
+ * Pasa de la sala en línea a la del teléfono (local = true) o de regreso.
+ * elegido: lo pidió el jugador en el menú, y se recuerda para la próxima vez que abra el juego.
+ * nueva: empieza otra partida sin internet aunque ya esté en una (al cambiar la velocidad).
+ */
+async function cambiarModo(local, { elegido = false, nueva = false } = {}) {
+  if (elegido) {
+    localElegido = local;
+    guardado.escribir(CLAVE_MODO, local ? 'local' : 'linea');
+  } else if (!local) {
+    localElegido = false;
+  }
+  if (local === !!salaLocal && !nueva) { pintarModo(); return; }
+  let sala = null;
   if (local) {
     try {
       const { abrirSalaLocal } = await import('./sala-local.js');
-      salaLocal = await abrirSalaLocal();
+      sala = await abrirSalaLocal(velocidadElegida());
     } catch {
       // El service worker guarda el motor la primera vez que se abre el juego con internet.
       mostrarAviso('El juego sin internet todavía no está guardado en este teléfono. Ábrelo una vez con internet.');
+      pintarModo();
+      if (!ws) conectar();
       return;
     }
-  } else {
-    salaLocal.cerrar();
-    salaLocal = null;
   }
+  salaLocal?.cerrar();
+  salaLocal = sala;
   const anterior = ws;
   ws = null;
   anterior?.close();
@@ -224,7 +246,7 @@ async function cambiarModo(local) {
   mostrarAviso(null);
   pintarModo();
   anunciar(local
-    ? 'Juegas sin internet, en tu teléfono, contra jugadores simulados.'
+    ? `Juegas sin internet contra ${NUMERO_BOTS} jugadores simulados, a velocidad ${VELOCIDADES[velocidadElegida()].nombre.toLowerCase()}.`
     : 'Volviste a la sala en línea.');
   conectar();
 }
@@ -234,15 +256,48 @@ function pintarModo() {
   ui.sinInternet.hidden = !!salaLocal;
   pintarVolver();
   pintarInfo();
+  pintarMenu();
 }
 
-/** Jugando sin internet, la hoja de fin ofrece volver a la sala si ya hay red. */
+/**
+ * Si se llegó al juego sin internet porque se cayó la red, la hoja de fin ofrece volver a la
+ * sala en cuanto hay red. Si el jugador lo eligió en el menú, no se le insiste.
+ */
 function pintarVolver() {
-  ui.volverSala.hidden = !(salaLocal && navigator.onLine);
+  ui.volverSala.hidden = !(salaLocal && navigator.onLine && !localElegido);
 }
 
 ui.sinInternet.addEventListener('click', () => cambiarModo(true));
-ui.botonVolverSala.addEventListener('click', () => cambiarModo(false));
+ui.botonVolverSala.addEventListener('click', () => cambiarModo(false, { elegido: true }));
+
+// ---- Menú: dónde se juega y la velocidad sin internet ----
+
+const radios = (nombre) => /** @type {NodeListOf<HTMLInputElement>} */ (ui.menu.querySelectorAll(`input[name="${nombre}"]`));
+
+function pintarMenu() {
+  const modo = salaLocal ? 'local' : 'linea';
+  const velocidad = velocidadElegida();
+  for (const r of radios('modo')) r.checked = r.value === modo;
+  for (const r of radios('velocidad')) r.checked = r.value === velocidad;
+  ui.menuNota.textContent = salaLocal
+    ? 'Al cambiar la velocidad empieza una partida nueva.'
+    : 'La velocidad se usa cuando juegas sin internet.';
+}
+
+ui.botonMenu.addEventListener('click', () => { pintarMenu(); ui.menu.showModal(); });
+ui.menuCerrar.addEventListener('click', () => ui.menu.close());
+ui.menu.addEventListener('click', (e) => { if (e.target === ui.menu) ui.menu.close(); });
+for (const r of radios('modo')) {
+  r.addEventListener('change', () => { if (r.checked) cambiarModo(r.value === 'local', { elegido: true }); });
+}
+for (const r of radios('velocidad')) {
+  r.addEventListener('change', () => {
+    if (!r.checked) return;
+    guardado.escribir(CLAVE_VELOCIDAD, velocidadValida(r.value));
+    if (salaLocal) cambiarModo(true, { nueva: true });
+    else pintarMenu();
+  });
+}
 
 async function alCerrar() {
   s.conectado = false;
@@ -816,7 +871,10 @@ function pintarInfo() {
   if (salaLocal) {
     // Los simulados entran poco a poco; se dice desde el principio cuántos son.
     const otros = salaLocal.numeroBots;
-    ui.infoSala.textContent = `Sin internet · Ronda ${s.ronda} · ${otros} ${otros === 1 ? 'simulado' : 'simulados'}${ganadores}${marcadas}`;
+    const velocidad = VELOCIDADES[salaLocal.velocidad].nombre;
+    // Cantando, los frijoles ocupan el lugar de los simulados para que quepa en un renglón.
+    const gente_ = s.fase === FASE.CANTANDO ? '' : ` · ${otros} ${otros === 1 ? 'simulado' : 'simulados'}`;
+    ui.infoSala.textContent = `Sin internet · ${velocidad} · Ronda ${s.ronda}${gente_}${ganadores}${marcadas}`;
   } else {
     ui.infoSala.textContent = `Ronda ${s.ronda} · ${gente}${ganadores}${marcadas}`;
   }
@@ -960,8 +1018,10 @@ setInterval(() => {
   }
 }, 250);
 
-// Sin red desde el principio no hay sala que buscar: se juega en el teléfono.
-if (navigator.onLine === false) cambiarModo(true);
+// Si el jugador eligió jugar sin internet, se queda así. Sin red desde el principio no hay sala
+// que buscar: también se juega en el teléfono.
+if (guardado.leer(CLAVE_MODO) === 'local') cambiarModo(true, { elegido: true });
+else if (navigator.onLine === false) cambiarModo(true);
 else conectar();
 addEventListener('online', pintarVolver);
 addEventListener('offline', () => {

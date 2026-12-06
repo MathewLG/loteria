@@ -11,12 +11,13 @@ import { aHex } from './baraja.js';
  *   programar?: (fn: () => void, ms: number) => void,
  *   aleatorio?: () => number,
  *   alGanar?: (lugar: number) => void,
- * }} o
+ *   ritmo?: number,
+ * }} o  ritmo: multiplica sus tiempos de reacción (menos de 1, más rápido). 1 es el ritmo de la sala.
  */
-export function crearBot({ enviar, programar = setTimeout, aleatorio = Math.random, alGanar }) {
+export function crearBot({ enviar, programar = setTimeout, aleatorio = Math.random, alGanar, ritmo = 1 }) {
   const azar = (min, max) => min + aleatorio() * (max - min);
   // Cada bot tiene su ritmo: unos marcan rápido, otros se distraen.
-  const reflejos = azar(300, 2200);
+  const reflejos = azar(300, 2200) * ritmo;
   const distraido = aleatorio() < 0.15;
   let b = { ronda: 0, fase: FASE.ESPERA, figura: 0, tablas: [], tabla: [], cantadas: [], marcadas: 0, gritando: false, gano: false, espectador: false };
   // Conserva su carta entre rondas, como un jugador real; con el pase vuelve a su ronda si se reconecta.
@@ -30,7 +31,7 @@ export function crearBot({ enviar, programar = setTimeout, aleatorio = Math.rand
     if (!cumpleFigura(b.marcadas, b.figura)) return;
     b.gritando = true;
     const ronda = b.ronda;
-    programar(() => enviar(codificarLoteria(ronda, b.marcadas)), azar(200, 1500));
+    programar(() => enviar(codificarLoteria(ronda, b.marcadas)), azar(200, 1500) * ritmo);
   };
 
   /** @param {any} m mensaje ya decodificado */

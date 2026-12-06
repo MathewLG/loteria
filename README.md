@@ -69,9 +69,15 @@ Los íconos son el arte de El Corazón. Los dibuja `node scripts/iconos.mjs`; ha
 
 La primera vez que se abre con internet, el service worker (`public/sw.js`) guarda el juego entero en el teléfono, fuentes incluidas. Con internet siempre pide todo a la red primero, así que nunca se queda con una versión vieja; sin internet usa lo guardado.
 
-Si no hay red al abrir, el juego empieza solo una partida en el teléfono. Si la red se cae a media ronda, el aviso de conexión ofrece **Jugar sin internet**. Al terminar cada ronda sin internet, si ya volvió la red, la hoja de fin ofrece **Ir a la sala**.
+Se juega contra 10 jugadores simulados, cada uno con su carta al azar. Hay tres maneras de llegar:
 
-La partida sin internet corre el mismo motor de la sala (`src/motor.ts`) dentro del navegador (`public/js/sala-local.js`), contra entre 8 y 24 jugadores simulados que usan el mismo código que `npm run bots` (`public/js/bot.js`). Como la baraja la revuelve el propio teléfono, al final no se muestra la comprobación de la baraja.
+- **El menú** (botón ☰ de la barra): *Dónde juegas* → *Sin internet*, aunque haya conexión. La elección se recuerda al volver a abrir el juego.
+- **Sin red al abrir**: empieza solo una partida en el teléfono.
+- **Se cae la red a media ronda**: el aviso de conexión ofrece **Jugar sin internet**. En ese caso, al terminar cada ronda, si ya volvió la red, la hoja de fin ofrece **Ir a la sala**.
+
+En el mismo menú, *Velocidad sin internet* cambia la dificultad (`public/js/velocidades.js`): **Tranquila**, una carta cada 6 s como en la sala; **Normal**, cada 4 s; **Rápida**, cada 2 s. En las más rápidas los simulados también marcan y gritan antes. Cambiar la velocidad a media partida empieza una nueva.
+
+La partida sin internet corre el mismo motor de la sala (`src/motor.ts`) dentro del navegador (`public/js/sala-local.js`), con jugadores simulados que usan el mismo código que `npm run bots` (`public/js/bot.js`). Como la baraja la revuelve el propio teléfono, al final no se muestra la comprobación de la baraja.
 
 `scripts/construir.mjs` compila el motor para el navegador y escribe la lista de archivos que guarda el service worker, en `public/generado/` (no va en el repositorio). Lo corren solos `npm run dev`, `npm run deploy` y `npm test`; a mano es `npm run construir`.
 
@@ -103,6 +109,7 @@ public/            Lo que ve el jugador (estático, sin compilar)
   js/app.js        El juego en el navegador
   js/sala-local.js La sala sin internet: el motor y jugadores simulados en el teléfono
   js/bot.js        Un jugador simulado. Lo usan la sala sin internet y scripts/bots.mjs
+  js/velocidades.js  Cuántos simulados y las velocidades del juego sin internet
   sw.js            Service worker: guarda el juego para abrirlo sin internet
   fuentes/         Alfa Slab One y Atkinson Hyperlegible, con sus licencias (OFL)
   generado/        Lo escribe scripts/construir.mjs; no va en el repositorio

@@ -8,18 +8,22 @@ import { aHex } from './baraja.js';
 import { codigoDeApodo, generarApodo } from './apodos.js';
 import { ESTADOS } from './estados.js';
 import { crearBot } from './bot.js';
+import { NUMERO_BOTS, VELOCIDADES, velocidadValida } from './velocidades.js';
 
 /** Los mismos tiempos que la sala de verdad (wrangler.jsonc, sección vars). */
 export const CONFIG_LOCAL = { esperaMs: 10000, cartaMs: 6000, finMs: 12000, graciaMs: 10000, catalogo: 54 };
 
+
 /**
  * @param {{ Motor: any, reanudarDeUrl: (u: URL) => any, origenDe: (u: URL) => any }} motor módulo del motor
- * @param {{ bots?: number, config?: object, aleatorio?: () => number }} [opciones]
+ * @param {{ bots?: number, velocidad?: string, config?: object, aleatorio?: () => number }} [opciones]
+ *   config gana sobre la velocidad (lo usan las pruebas para rondas muy cortas).
  */
 export function crearSalaLocal(motor, opciones = {}) {
   const aleatorio = opciones.aleatorio ?? Math.random;
-  const config = { ...CONFIG_LOCAL, ...opciones.config };
-  const numeroBots = opciones.bots ?? 8 + Math.floor(aleatorio() * 17);
+  const velocidad = VELOCIDADES[velocidadValida(opciones.velocidad)];
+  const config = { ...CONFIG_LOCAL, cartaMs: velocidad.cartaMs, graciaMs: velocidad.graciaMs, ...opciones.config };
+  const numeroBots = opciones.bots ?? NUMERO_BOTS;
   /** @type {Set<any>} */
   const conexiones = new Set();
   const almacen = new Map();
@@ -90,6 +94,7 @@ export function crearSalaLocal(motor, opciones = {}) {
       enviar: (datos) => { if (conexiones.has(conexion)) sala.mensaje(conexion, datos).catch(console.error); },
       programar,
       aleatorio,
+      ritmo: velocidad.ritmo,
     });
     conexion = nuevaConexion((datos) => {
       const m = decodificar(datos);
@@ -148,6 +153,7 @@ export function crearSalaLocal(motor, opciones = {}) {
 
   return {
     numeroBots,
+    velocidad: velocidadValida(opciones.velocidad),
     /** @param {string} direccion */
     socket: (direccion) => new SocketLocal(direccion),
     /** Apaga la sala: sin alarmas, sin bots, sin mensajes pendientes. */
@@ -161,8 +167,11 @@ export function crearSalaLocal(motor, opciones = {}) {
   };
 }
 
-/** Para el juego: carga el motor (que el service worker ya guardó en el teléfono) y abre la sala. */
-export async function abrirSalaLocal() {
+/**
+ * Para el juego: carga el motor (que el service worker ya guardó en el teléfono) y abre la sala.
+ * @param {string} [velocidad] una de VELOCIDADES
+ */
+export async function abrirSalaLocal(velocidad) {
   const motor = await import('../generado/motor.js');
-  return crearSalaLocal(motor);
+  return crearSalaLocal(motor, { velocidad });
 }

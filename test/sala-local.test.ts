@@ -93,3 +93,42 @@ test('cerrar la sala apaga todo y el socket avisa que se cerró', async () => {
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(yo.mensajes.length, antes, 'después de cerrar no llega nada');
 });
+
+test('sin internet se juega contra 10 simulados y la velocidad cambia cada cuánto se canta', async () => {
+  const { NUMERO_BOTS, VELOCIDADES, velocidadValida } = await import('../public/js/velocidades.js');
+  assert.equal(NUMERO_BOTS, 10);
+  assert.equal(velocidadValida('rapida'), 'rapida');
+  assert.equal(velocidadValida('turbo'), 'tranquila', 'un valor guardado raro cae en la velocidad de la sala');
+  assert.equal(velocidadValida(undefined), 'tranquila');
+  assert.equal(VELOCIDADES.tranquila.cartaMs, 6000, 'tranquila es el paso de la sala en línea');
+  assert.ok(VELOCIDADES.rapida.cartaMs < VELOCIDADES.normal.cartaMs && VELOCIDADES.normal.cartaMs < VELOCIDADES.tranquila.cartaMs);
+  assert.ok(VELOCIDADES.rapida.ritmo < VELOCIDADES.normal.ritmo && VELOCIDADES.normal.ritmo < VELOCIDADES.tranquila.ritmo);
+
+  const porDefecto = crearSalaLocal(motor, { config: { esperaMs: 60000 } });
+  assert.equal(porDefecto.numeroBots, 10);
+  assert.equal(porDefecto.velocidad, 'tranquila');
+  porDefecto.cerrar();
+
+  // Con "rapida" la sala anuncia 2 s entre cartas.
+  const sala = crearSalaLocal(motor, { bots: 0, velocidad: 'rapida', config: { esperaMs: 100 } });
+  try {
+    const yo = jugador(sala);
+    const carta = await yo.siguiente(T.CARTA);
+    assert.equal(carta.msSiguiente, VELOCIDADES.rapida.cartaMs);
+  } finally {
+    sala.cerrar();
+  }
+});
+
+test('el ritmo de un bot acorta su reacción', async () => {
+  const { crearBot } = await import('../public/js/bot.js');
+  const esperas = (ritmo: number) => {
+    const tiempos: number[] = [];
+    const bot = crearBot({ enviar: () => {}, programar: (_fn: () => void, ms: number) => { tiempos.push(ms); }, aleatorio: () => 0.5, ritmo });
+    bot.recibir({ tipo: T.ESTADO, ronda: 1, fase: FASE.CANTANDO, figura: 0, tablas: [[5]], tabla: [5], cantadas: [], lugar: 0, espectador: false, base: 0, numeroCarta: 0 });
+    bot.recibir({ tipo: T.CARTA, ronda: 1, carta: 5 });
+    return tiempos[0];
+  };
+  assert.equal(esperas(1), 1250);
+  assert.equal(esperas(0.5), 625);
+});

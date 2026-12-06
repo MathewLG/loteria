@@ -29,7 +29,12 @@
   <header class="barra">
     <h1 class="marca">Lotería</h1>
     <button class="boton-sec boton-historial" id="boton-historial" type="button" aria-haspopup="dialog" aria-controls="historial">
-      Cartas cantadas: <span id="contador-cantadas">0</span>
+      <span class="texto-largo">Cartas cantadas</span><span class="texto-corto">Cantadas</span>: <span id="contador-cantadas">0</span>
+    </button>
+    <button class="boton-sec boton-icono" id="boton-menu" type="button" aria-haspopup="dialog" aria-controls="menu-juego" aria-label="Menú: dónde juegas y velocidad" title="Menú">
+      <svg class="icono-menu" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M6 9h20M6 16h20M6 23h20"/>
+      </svg>
     </button>
     <button class="boton-sec boton-audio" id="boton-audio" type="button" aria-haspopup="dialog" aria-controls="menu-audio" aria-label="Sonido: efectos encendidos" title="Sonido">
       <svg class="icono-bocina" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -110,6 +115,42 @@
     </aside>
   </section>
 </main>
+
+<dialog class="historial menu-audio menu-juego" id="menu-juego" aria-labelledby="menu-juego-titulo">
+  <div class="historial-cabeza">
+    <h2 id="menu-juego-titulo">Menú</h2>
+    <button class="boton-sec" id="menu-juego-cerrar" type="button">Cerrar</button>
+  </div>
+  <div class="menu-opciones">
+    <fieldset class="opciones">
+      <legend>Dónde juegas</legend>
+      <label class="opcion">
+        <input type="radio" name="modo" value="linea">
+        <span class="opcion-texto">En línea<span class="opcion-ayuda">Con todos los que estén jugando ahora.</span></span>
+      </label>
+      <label class="opcion">
+        <input type="radio" name="modo" value="local">
+        <span class="opcion-texto">Sin internet<span class="opcion-ayuda">En tu teléfono, contra 10 jugadores simulados con cartas al azar.</span></span>
+      </label>
+    </fieldset>
+    <fieldset class="opciones">
+      <legend>Velocidad sin internet</legend>
+      <label class="opcion">
+        <input type="radio" name="velocidad" value="tranquila">
+        <span class="opcion-texto">Tranquila<span class="opcion-ayuda">Una carta cada 6 segundos, como en la sala.</span></span>
+      </label>
+      <label class="opcion">
+        <input type="radio" name="velocidad" value="normal">
+        <span class="opcion-texto">Normal<span class="opcion-ayuda">Una carta cada 4 segundos. Los simulados marcan más rápido.</span></span>
+      </label>
+      <label class="opcion">
+        <input type="radio" name="velocidad" value="rapida">
+        <span class="opcion-texto">Rápida<span class="opcion-ayuda">Una carta cada 2 segundos, y los simulados marcan muy rápido.</span></span>
+      </label>
+    </fieldset>
+    <p class="menu-nota" id="menu-nota"></p>
+  </div>
+</dialog>
 
 <dialog class="historial menu-audio" id="menu-audio" aria-labelledby="menu-audio-titulo">
   <div class="historial-cabeza">
