@@ -4,15 +4,16 @@
 
 import { NOMBRES, svgCarta } from './cartas.js';
 import { archivoCompartir, mensajeCompartir, textoLugar } from './compartir-logica.js';
+import { TINTA, TINTAS } from './grabado.js';
 
 const ANCHO = 1080;
 // 9:16, el formato de los estados de WhatsApp e historias: cabe la carta entera a buen tamaño.
 const ALTO = 1920;
-const PAPEL = '#F3E7CB';
+const PAPEL = TINTAS.papel;
+const GRANA = TINTAS.grana;
+// Estos dos solo existen como variables de CSS (--mantel, --tinta-suave): el canvas no las lee.
 const MANTEL = '#E9DCBC';
-const TINTA = '#1B1714';
 const TINTA_SUAVE = '#4A3F36';
-const GRANA = '#B8322A';
 
 let fuenteEnSvg = null;
 
