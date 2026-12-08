@@ -417,6 +417,8 @@ a:hover { color: var(--tinta); }
 .fin-resultado { font-size: 16px; }
 .fin-siguiente { color: var(--tinta-suave); font-size: 15px; }
 /* Aviso para agregar el juego a la pantalla de inicio: al pie de la hoja de fin. */
+.compartir { display: flex; }
+.compartir .boton-principal { flex: 1; justify-content: center; text-align: center; }
 .volver-sala, .instalar { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 2px solid var(--tinta); }
 .volver-sala h3, .instalar h3 { margin: 0; font-family: 'Alfa Slab One', serif; font-weight: 400; font-size: 17px; }
 .volver-sala p, .instalar p { color: var(--tinta-suave); font-size: 15px; }
