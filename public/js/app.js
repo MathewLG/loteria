@@ -568,7 +568,9 @@ function ponerFrijol(boton, i, animar) {
   frijol.className = animar ? 'frijol cae' : 'frijol';
   frijol.style.left = `${x}%`;
   frijol.style.top = `${y}%`;
-  frijol.innerHTML = `<span class="frijol-sombra"></span><span class="frijol-cuerpo"><span class="frijol-giro" style="transform: rotate(${giro}deg)">${SVG_FRIJOL}</span></span>`;
+  frijol.innerHTML = `<span class="frijol-sombra"></span><span class="frijol-cuerpo"><span class="frijol-giro">${SVG_FRIJOL}</span></span>`;
+  // Con CSSOM y no con un atributo style: la política de seguridad no permite estilos en línea.
+  frijol.querySelector('.frijol-giro').style.transform = `rotate(${giro}deg)`;
   boton.append(frijol);
 }
 

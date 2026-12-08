@@ -1,0 +1,22 @@
+# Encabezados de los archivos estáticos (Cloudflare Workers Static Assets).
+# No aplican a lo que responde el Worker (/ws y /api/), que pone los suyos.
+# Los nombres de archivo no llevan huella, así que casi todo se revalida en cada visita
+# (responde 304 si no cambió); el service worker ya guarda la copia para jugar sin internet.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+
+# El service worker siempre se pide a la red, para que una versión nueva se instale al momento.
+/sw.js
+  Cache-Control: no-cache
+
+# Fuentes e íconos casi nunca cambian: un mes en caché.
+/fuentes/*
+  Cache-Control: public, max-age=2592000
+/iconos/*
+  Cache-Control: public, max-age=2592000

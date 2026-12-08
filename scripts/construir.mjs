@@ -15,7 +15,8 @@ const GENERADO = join(PUBLICO, 'generado');
 
 // Archivos de public/ que no se guardan en el teléfono: el propio service worker
 // (el navegador lo maneja aparte), su lista y las licencias de las fuentes.
-const FUERA = [/^sw\.js$/, /^generado\/archivos\.js$/, /\.txt$/, /(^|\/)\./];
+// _headers lo lee Cloudflare y no lo sirve: si entrara en la lista, el service worker no se instalaría.
+const FUERA = [/^sw\.js$/, /^_headers$/, /^generado\/archivos\.js$/, /\.txt$/, /(^|\/)\./];
 
 /** motor.ts sin tipos. Sus importaciones apuntan a ../public/js/, que desde /generado/ es ../js/. */
 export async function compilarMotor() {
