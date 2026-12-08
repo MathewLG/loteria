@@ -2,7 +2,7 @@
 // mientras nadie manda nada, el objeto puede dormir sin cerrar las conexiones.
 
 import { DurableObject } from 'cloudflare:workers';
-import { Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config, type RegistroRonda } from './motor.ts';
+import { CIERRE_ABUSO, Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config, type RegistroRonda } from './motor.ts';
 
 export interface Env {
   SALA: DurableObjectNamespace<Sala>;
@@ -44,6 +44,9 @@ function conexionDe(ws: WebSocket): Conexion {
     },
     adjunto: () => (ws.deserializeAttachment() as Adjunto | null) ?? null,
     guardarAdjunto: (a) => ws.serializeAttachment(a),
+    cerrar(codigo, razon) {
+      try { ws.close(codigo, razon); } catch { /* ya cerrada */ }
+    },
   };
 }
 
@@ -125,7 +128,11 @@ export class Sala extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, mensaje: string | ArrayBuffer): Promise<void> {
-    if (typeof mensaje === 'string') return;
+    // El protocolo es binario: un mensaje de texto no viene del juego.
+    if (typeof mensaje === 'string') {
+      try { ws.close(CIERRE_ABUSO, 'mensaje no válido'); } catch { /* ya cerrada */ }
+      return;
+    }
     await this.motor.mensaje(conexionDe(ws), new Uint8Array(mensaje));
   }
 

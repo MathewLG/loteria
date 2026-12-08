@@ -33,7 +33,22 @@ export interface Adjunto {
   estado?: number;
   /** El estado lo eligió el jugador; si no, es el que Cloudflare dedujo de la conexión. */
   estadoElegido?: boolean;
+  /** Mensajes que todavía puede mandar (ver CUBETA_MENSAJES) y cuándo se contó por última vez. */
+  fichas?: number;
+  fichasEn?: number;
 }
+
+/**
+ * Límite de mensajes por conexión: una cubeta de 20 que se rellena con uno por segundo.
+ * Un jugador manda unos cuantos por ronda (elegir carta, apodo, estado, gritar); quien la vacía
+ * está mandando a máquina y se le cierra la conexión para que no gaste la cuota de todos.
+ */
+export const CUBETA_MENSAJES = 20;
+const FICHAS_POR_MS = 1 / 1000;
+/** Código de cierre de WebSocket para quien rompe las reglas (RFC 6455: violación de política). */
+export const CIERRE_ABUSO = 1008;
+/** Los únicos mensajes que un jugador puede mandar; los demás van de la sala al jugador. */
+const TIPOS_DEL_JUGADOR = new Set<number>([T.ELIJO, T.LOTERIA, T.APODO, T.MI_ESTADO]);
 
 /** Lo que la sala sabe de quién se conecta, además de su token. */
 export interface Origen {
@@ -46,6 +61,8 @@ export interface Origen {
 
 export interface Conexion {
   enviar(datos: Uint8Array): void;
+  /** Cierra la conexión. Opcional: la sala del teléfono no tiene a quién cerrar. */
+  cerrar?(codigo: number, razon: string): void;
   adjunto(): Adjunto | null;
   guardarAdjunto(a: Adjunto): void;
 }
@@ -371,13 +388,35 @@ export class Motor {
 
   async mensaje(c: Conexion, datos: Uint8Array): Promise<void> {
     (await this.cuotaDeHoy()).mensajes += 1;
-    const m = decodificar(datos);
     const a = c.adjunto();
-    if (!m || !a) return;
+    if (!a) return;
+    if (!this.quedanFichas(c, a)) {
+      c.cerrar?.(CIERRE_ABUSO, 'demasiados mensajes');
+      return;
+    }
+    const m = decodificar(datos);
+    // Un cliente de verdad nunca manda bytes que no se entienden ni mensajes de la sala.
+    if (!m || !TIPOS_DEL_JUGADOR.has(m.tipo)) {
+      c.cerrar?.(CIERRE_ABUSO, 'mensaje no válido');
+      return;
+    }
     if (m.tipo === T.ELIJO) return this.elegir(c, a, m.ronda ?? 0, m.indice ?? 0);
     if (m.tipo === T.LOTERIA) return this.reclamar(c, a, m.ronda ?? 0);
     if (m.tipo === T.APODO) return this.cambiarApodo(c, a, m.apodo ?? SIN_APODO);
     if (m.tipo === T.MI_ESTADO) return this.elegirEstado(c, a, m.estado ?? 0);
+  }
+
+  /** Gasta una ficha de la cubeta de la conexión. Devuelve false si ya no le quedaban. */
+  private quedanFichas(c: Conexion, a: Adjunto): boolean {
+    const ahora = this.env.ahora();
+    const antes = a.fichas ?? CUBETA_MENSAJES;
+    const transcurrido = Math.max(0, ahora - (a.fichasEn ?? ahora));
+    const fichas = Math.min(CUBETA_MENSAJES, antes + transcurrido * FICHAS_POR_MS);
+    if (fichas < 1) return false;
+    a.fichas = fichas - 1;
+    a.fichasEn = ahora;
+    c.guardarAdjunto(a);
+    return true;
   }
 
   /** El jugador eligió su estado (o prefirió no decirlo, con 0). Si ya ganó en esta ronda, cuenta ahí. */

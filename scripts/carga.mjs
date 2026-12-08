@@ -13,6 +13,8 @@
 //   --pid=1234                     PID del servidor local para medir CPU y memoria
 //   --salida=archivo.json          guarda el reporte completo
 //   --tramposos=0.05               fracción de clientes que grita ¡Lotería! en falso (quedan descalificados)
+//   --sondeos=20                   por proceso, cuántas conexiones fallidas se vuelven a pedir por HTTP
+//                                  para leer el código de respuesta (cada sondeo gasta una solicitud)
 //
 // Mide sin cambiar el protocolo: la latencia de difusión es la dispersión de llegada
 // de cada carta entre todos los clientes (última llegada menos primera).
@@ -41,7 +43,7 @@ function leerEstado(m) {
 }
 
 function opciones(argv) {
-  const o = { n: 500, url: 'ws://localhost:8787/ws', escenario: 'entrada', entradaS: 30, duracionS: 600, procesos: 0, salida: '', pid: 0, tramposos: 0 };
+  const o = { n: 500, url: 'ws://localhost:8787/ws', escenario: 'entrada', entradaS: 30, duracionS: 600, procesos: 0, salida: '', pid: 0, tramposos: 0, sondeos: 20 };
   for (const a of argv) {
     if (/^\d+$/.test(a)) o.n = Number(a);
     const [k, v] = a.replace(/^--/, '').split('=');
@@ -53,6 +55,7 @@ function opciones(argv) {
     if (k === 'salida') o.salida = v;
     if (k === 'pid') o.pid = Number(v);
     if (k === 'tramposos') o.tramposos = Math.min(1, Math.max(0, Number(v) || 0));
+    if (k === 'sondeos') o.sondeos = Math.max(0, Number(v) || 0);
   }
   if (!['entrada', 'reconexion', 'cupo'].includes(o.escenario)) throw new Error(`Escenario desconocido: ${o.escenario}`);
   if (!o.procesos) o.procesos = Math.max(1, Math.ceil(o.n / 1000));
@@ -69,7 +72,7 @@ const percentil = (valores, p) => {
 // Proceso hijo: maneja un grupo de clientes
 // =====================================================================
 function hijo() {
-  const { url, inicio, cuantos, escenario, entradaS, tramposos = 0 } = JSON.parse(process.env.CARGA_CONFIG);
+  const { url, inicio, cuantos, escenario, entradaS, tramposos = 0, sondeos = 0, t0 } = JSON.parse(process.env.CARGA_CONFIG);
   const llegadas = {}; // "ronda:indice" -> [tiempos]
   const reclamos = []; // ms de LOTERIA a RESULTADO
   const cont = { conexiones: 0, fallidas: 0, desconexiones: 0, enviados: 0, ganadores: 0, rechazos: {} };
@@ -77,6 +80,39 @@ function hijo() {
   let objetivo = 0; // ronda medida
   const primeraCarta = {}; // ronda -> tiempo
   const clientes = [];
+  // Cada conexión que no llegó a abrir: cuándo (segundos desde el inicio) y por qué.
+  const fallas = [];
+  let sondeosHechos = 0;
+
+  /**
+   * Un WebSocket que falla al abrir no deja ver la respuesta HTTP. Para saber si fue la sala
+   * (503 de cupo o de cuota), Cloudflare (429, 5xx) o la red, se pide la misma dirección con
+   * fetch: la sala responde 204 si hubiera admitido y 503 con su razón si no.
+   */
+  async function sondear(direccion) {
+    try {
+      const r = await fetch(direccion.replace(/^ws/, 'http'), { signal: AbortSignal.timeout(10000) });
+      let razon = '';
+      if (r.status === 503) {
+        try { razon = (await r.json()).razon ?? ''; } catch { /* sin cuerpo JSON */ }
+      }
+      return `http ${r.status}${razon ? ` ${razon}` : ''}`;
+    } catch (e) {
+      return `red ${e.cause?.code ?? e.name}`;
+    }
+  }
+
+  function anotarFalla(c, direccion, motivo) {
+    if (c.fallaAnotada) return;
+    c.fallaAnotada = true;
+    const falla = { s: Math.round((Date.now() - t0) / 100) / 10, motivo, sondeo: null };
+    fallas.push(falla);
+    if (sondeosHechos < sondeos) {
+      sondeosHechos += 1;
+      falla.sondeo = 'pendiente';
+      sondear(direccion).then((r) => { falla.sondeo = r; });
+    }
+  }
 
   function crear(i) {
     const token = aHex(crypto.getRandomValues(new Uint8Array(16)));
@@ -87,18 +123,32 @@ function hijo() {
 
   function conectar(c) {
     let ws;
+    const p = c.e?.pase;
+    const direccion = `${url}?t=${c.token}&c=${c.e?.carta ?? 0}${p ? `&r=${p.ronda}&p=${p.hex}` : ''}`;
+    c.fallaAnotada = false;
+    c.abrio = false;
     try {
-      const p = c.e?.pase;
-      ws = new WebSocket(`${url}?t=${c.token}&c=${c.e?.carta ?? 0}${p ? `&r=${p.ronda}&p=${p.hex}` : ''}`);
-    } catch {
+      ws = new WebSocket(direccion);
+    } catch (e) {
       cont.fallidas += 1;
+      anotarFalla(c, direccion, `constructor ${e.name}`);
       return;
     }
     ws.binaryType = 'arraybuffer';
     c.ws = ws;
-    ws.addEventListener('open', () => { cont.conexiones += 1; c.vivo = true; });
-    ws.addEventListener('error', () => { if (!c.vivo) cont.fallidas += 1; });
-    ws.addEventListener('close', () => {
+    ws.addEventListener('open', () => { cont.conexiones += 1; c.vivo = true; c.abrio = true; });
+    ws.addEventListener('error', (ev) => {
+      if (c.abrio) return;
+      if (!c.fallaAnotada) cont.fallidas += 1;
+      const causa = ev.error?.cause?.code ?? ev.error?.code ?? ev.message ?? 'error';
+      anotarFalla(c, direccion, `error ${String(causa).slice(0, 80)}`);
+    });
+    ws.addEventListener('close', (ev) => {
+      // Cerró sin abrir y sin evento de error: también es una conexión fallida.
+      if (!c.abrio && !c.fallaAnotada && !c.cerrandoAPropósito) {
+        cont.fallidas += 1;
+        anotarFalla(c, direccion, `cierre ${ev.code}${ev.reason ? ` ${ev.reason}` : ''}`);
+      }
       if (c.vivo && !c.cerrandoAPropósito) cont.desconexiones += 1;
       c.cerrandoAPropósito = false;
       c.vivo = false;
@@ -166,7 +216,7 @@ function hijo() {
     if (msg.tipo === 'terminar') {
       const mias = {};
       for (const [clave, ts] of Object.entries(llegadas)) if (clave.startsWith(`${objetivo}:`)) mias[clave] = ts;
-      process.send({ tipo: 'resultado', llegadas: mias, reclamos, cont, vivos: clientes.filter((c) => c.vivo).length });
+      process.send({ tipo: 'resultado', llegadas: mias, reclamos, cont, fallas, vivos: clientes.filter((c) => c.vivo).length });
       for (const c of clientes) { c.cerrandoAPropósito = true; try { c.ws?.close(); } catch { /* ya cerrada */ } }
       setTimeout(() => process.exit(0), 500);
     }
@@ -216,7 +266,7 @@ async function padre() {
     const cuantos = Math.min(porHijo, o.n - h * porHijo);
     if (cuantos <= 0) break;
     const proceso = fork(fileURLToPath(import.meta.url), [], {
-      env: { ...process.env, CARGA_ROL: 'hijo', CARGA_CONFIG: JSON.stringify({ url: o.url, inicio: h * porHijo, cuantos, escenario: o.escenario, entradaS: o.entradaS, tramposos: o.tramposos }) },
+      env: { ...process.env, CARGA_ROL: 'hijo', CARGA_CONFIG: JSON.stringify({ url: o.url, inicio: h * porHijo, cuantos, escenario: o.escenario, entradaS: o.entradaS, tramposos: o.tramposos, sondeos: o.sondeos, t0: Date.now() }) },
     });
     hijos.push(proceso);
     proceso.on('message', (msg) => {
@@ -273,6 +323,18 @@ async function padre() {
     recibidasPorCarta.push(ts.length);
   }
   const cartas = Object.keys(llegadas).length;
+
+  // Fallas: por motivo, por respuesta del sondeo y por tramo de 5 s, para ver si se juntan
+  // en el pico de entrada (límite de conexiones nuevas) o se reparten (red o cliente).
+  const todasFallas = resultados.flatMap((r) => r.fallas);
+  const contar = (xs) => Object.fromEntries(Object.entries(xs.reduce((a, x) => { a[x] = (a[x] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]));
+  const fallas = {
+    porMotivo: contar(todasFallas.map((f) => f.motivo)),
+    sondeos: contar(todasFallas.filter((f) => f.sondeo).map((f) => f.sondeo)),
+    porTramoDe5s: contar(todasFallas.map((f) => `${Math.floor(f.s / 5) * 5}-${Math.floor(f.s / 5) * 5 + 5} s`)),
+    primeraS: todasFallas.length ? Math.min(...todasFallas.map((f) => f.s)) : null,
+    ultimaS: todasFallas.length ? Math.max(...todasFallas.map((f) => f.s)) : null,
+  };
   const nombreMotivo = Object.fromEntries(Object.entries(MOTIVO).map(([k, v]) => [v, k]));
   cont.rechazos = Object.fromEntries(Object.entries(cont.rechazos).map(([m, n]) => [nombreMotivo[m] ?? m, n]));
 
@@ -306,6 +368,7 @@ async function padre() {
     rondaMedida: objetivo || null,
     rondaCompleta: !!finObjetivo,
     conexiones: { exitosas: cont.conexiones, fallidas: cont.fallidas, desconexionesInesperadas: cont.desconexiones, vivasAlFinal: cont.vivos },
+    fallas,
     cartas: { cantadasEnLaRonda: cartas, recepcionMinimaPorCarta: recibidasPorCarta.length ? Math.min(...recibidasPorCarta) : 0 },
     dispersionPorCartaMs: { p50: percentil(dispersiones, 50), p95: percentil(dispersiones, 95), p99: percentil(dispersiones, 99), max: dispersiones.length ? Math.round(Math.max(...dispersiones)) : null },
     retrasoPorClienteMs: { p50: percentil(retrasos, 50), p95: percentil(retrasos, 95), p99: percentil(retrasos, 99) },
@@ -316,6 +379,11 @@ async function padre() {
 
   console.log('\n=== Resultados ===');
   console.log(`Conexiones: ${cont.conexiones} exitosas, ${cont.fallidas} fallidas, ${cont.desconexiones} desconexiones inesperadas`);
+  if (todasFallas.length) {
+    console.log(`Fallas por motivo: ${JSON.stringify(fallas.porMotivo)}`);
+    console.log(`Sondeo HTTP de las fallas: ${JSON.stringify(fallas.sondeos)}`);
+    console.log(`Fallas entre los segundos ${fallas.primeraS} y ${fallas.ultimaS}; por tramo: ${JSON.stringify(fallas.porTramoDe5s)}`);
+  }
   console.log(`Ronda ${objetivo || '-'}: ${cartas} cartas; cada carta llegó como mínimo a ${reporte.cartas.recepcionMinimaPorCarta} clientes`);
   console.log(`Dispersión de llegada por carta: p50 ${reporte.dispersionPorCartaMs.p50} ms, p95 ${reporte.dispersionPorCartaMs.p95} ms, p99 ${reporte.dispersionPorCartaMs.p99} ms`);
   console.log(`Retraso de cada cliente contra el primero: p50 ${reporte.retrasoPorClienteMs.p50} ms, p95 ${reporte.retrasoPorClienteMs.p95} ms, p99 ${reporte.retrasoPorClienteMs.p99} ms`);

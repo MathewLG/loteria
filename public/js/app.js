@@ -48,6 +48,8 @@ const ui = {
   apodoDesde: $('apodo-desde'),
   apodoPrefijo: $('apodo-prefijo'),
   apodoEstado: $('apodo-estado'),
+  compartir: $('compartir'),
+  botonCompartir: $('boton-compartir'),
   selectorEstado: $('selector-estado'),
   tabla: $('tabla'),
   pie: $('pie'),
@@ -555,7 +557,9 @@ function pintarInerte() {
 
 function etiquetarCasilla(boton, i) {
   const marcada = !!(s.marcadas & (1 << i));
-  boton.setAttribute('aria-label', `${NOMBRES[s.tabla[i] - 1]}${marcada ? ', con frijol' : ''}`);
+  // El nombre accesible empieza con lo que se ve en la carta (número y nombre), para que
+  // quien juega con control por voz pueda decir lo que lee (WCAG 2.5.3).
+  boton.setAttribute('aria-label', `${s.tabla[i]} ${NOMBRES[s.tabla[i] - 1]}${marcada ? ', con frijol' : ''}`);
   boton.setAttribute('aria-pressed', String(marcada));
 }
 
@@ -568,7 +572,9 @@ function ponerFrijol(boton, i, animar) {
   frijol.className = animar ? 'frijol cae' : 'frijol';
   frijol.style.left = `${x}%`;
   frijol.style.top = `${y}%`;
-  frijol.innerHTML = `<span class="frijol-sombra"></span><span class="frijol-cuerpo"><span class="frijol-giro" style="transform: rotate(${giro}deg)">${SVG_FRIJOL}</span></span>`;
+  frijol.innerHTML = `<span class="frijol-sombra"></span><span class="frijol-cuerpo"><span class="frijol-giro">${SVG_FRIJOL}</span></span>`;
+  // Con CSSOM y no con un atributo style: la política de seguridad no permite estilos en línea.
+  frijol.querySelector('.frijol-giro').style.transform = `rotate(${giro}deg)`;
   boton.append(frijol);
 }
 
@@ -721,6 +727,31 @@ ui.botonLoteria.addEventListener('click', () => {
     actualizarBoton();
     decir('La sala no respondió. Intenta otra vez.');
   }, 6000);
+});
+
+// ---- Compartir el lugar (HU-19) ----
+
+ui.botonCompartir.addEventListener('click', async () => {
+  if (!s.lugar || ui.botonCompartir.disabled) return;
+  ui.botonCompartir.disabled = true;
+  ui.botonCompartir.textContent = 'Preparando la imagen…';
+  try {
+    // Se carga al tocar: quien no gana no descarga el código ni la fuente.
+    const { compartirResultado } = await import('./compartir.js');
+    const estado = s.miEstado > 0 ? ESTADOS[s.miEstado - 1]?.nombre ?? '' : '';
+    const resultado = await compartirResultado({
+      lugar: s.lugar, ganadores: s.ganadores, ronda: s.ronda, apodo, estado,
+      tabla: s.tabla, sitio: location.host, url: location.origin,
+    });
+    if (resultado === 'descargada') anunciar('La imagen se guardó en tus descargas.');
+    ui.botonCompartir.textContent = 'Compartir mi lugar';
+  } catch {
+    // El pie está oculto en el fin de ronda: el aviso va en el mismo botón.
+    ui.botonCompartir.textContent = 'No salió la imagen. Toca para intentar otra vez';
+    anunciar('No se pudo preparar la imagen. Intenta otra vez.');
+  } finally {
+    ui.botonCompartir.disabled = false;
+  }
 });
 
 // ---- Historial ----
@@ -970,8 +1001,14 @@ function pintarFin() {
   pintarInerte();
   if (!terminada) return;
   ui.finTitulo.textContent = `Terminó la ronda ${s.ronda}`;
+  // El botón ¡Lotería! desaparece al ganar y el pie se vuelve inerte al terminar: si el foco
+  // estaba ahí, se perdería en la página. Pasa al título de la hoja de fin (WCAG 2.4.3).
+  const foco = document.activeElement;
+  if (!foco || foco === document.body || ui.pie.contains(foco)) ui.finTitulo.focus({ preventScroll: true });
   pintarVolver();
   ui.finResultado.textContent = textoResultado();
+  // Solo en la sala: contra los simulados del teléfono no hay lugar que presumir.
+  ui.compartir.hidden = !(s.lugar > 0 && !salaLocal);
   const ganadores = s.ganadoresFin?.ronda === s.ronda ? s.ganadoresFin : null;
   ui.finGanadores.hidden = !ganadores;
   ui.finGanadores.innerHTML = ganadores
