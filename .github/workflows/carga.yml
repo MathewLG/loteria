@@ -16,6 +16,12 @@ on:
       duracion_s:
         description: Tope de tiempo en segundos
         default: '900'
+      entrada_s:
+        description: Segundos para repartir las entradas (escenario entrada)
+        default: '30'
+      sondeos:
+        description: Por proceso, conexiones fallidas que se vuelven a pedir por HTTP para leer su código
+        default: '20'
 
 jobs:
   carga:
@@ -34,6 +40,8 @@ jobs:
             --escenario="${{ inputs.escenario }}" \
             --url="${{ inputs.url }}" \
             --duracion-s="${{ inputs.duracion_s }}" \
+            --entrada-s="${{ inputs.entrada_s }}" \
+            --sondeos="${{ inputs.sondeos }}" \
             --salida=carga.json | tee salida.txt
       - name: Resumen
         if: always()

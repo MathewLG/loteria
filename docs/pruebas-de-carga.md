@@ -25,11 +25,13 @@ La prueba espera a que todos los clientes entren y mide **la siguiente ronda com
 | `--procesos=N` | Reparte los clientes en N procesos. Por defecto uno por cada 1,000 |
 | `--pid=N` | PID del servidor local: agrega CPU y memoria al reporte |
 | `--salida=archivo.json` | Guarda el reporte completo |
+| `--sondeos=N` | Por proceso, cuántas conexiones fallidas se vuelven a pedir por HTTP para leer el código (20 por defecto; cada sondeo gasta una solicitud de la cuota) |
 
 ## Qué mide
 
 - **Dispersión por carta:** para cada carta, la diferencia entre el cliente que la recibió primero y el último. Es la latencia de difusión sin necesitar una marca de tiempo del servidor, porque todos los clientes corren en la misma máquina con el mismo reloj.
 - **Retraso por cliente:** cuánto tardó cada recepción respecto a la primera de esa carta.
+- **Conexiones fallidas:** el motivo que da el WebSocket, el segundo de la prueba en que falló (agrupado en tramos de 5 s) y, para las primeras de cada proceso, la respuesta HTTP de la misma dirección: `503 llena` o `503 cuota` vienen de la sala, `429` o `5xx` de Cloudflare, y un error de red apunta al cliente. Sirve para el issue #66.
 - **Respuesta a reclamos:** de enviar LOTERIA a recibir RESULTADO.
 - **Cuota de Cloudflare:** solicitudes estimadas por ronda con este modelo: cada conexión WebSocket cuenta 1, los mensajes entrantes cuentan 1 por cada 20, los salientes son gratis y cada alarma del Durable Object cuenta 1 (una por carta, más la espera y el fin). La entrada inicial se cuenta aparte porque una conexión se queda abierta varias rondas.
 
