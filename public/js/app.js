@@ -557,7 +557,9 @@ function pintarInerte() {
 
 function etiquetarCasilla(boton, i) {
   const marcada = !!(s.marcadas & (1 << i));
-  boton.setAttribute('aria-label', `${NOMBRES[s.tabla[i] - 1]}${marcada ? ', con frijol' : ''}`);
+  // El nombre accesible empieza con lo que se ve en la carta (número y nombre), para que
+  // quien juega con control por voz pueda decir lo que lee (WCAG 2.5.3).
+  boton.setAttribute('aria-label', `${s.tabla[i]} ${NOMBRES[s.tabla[i] - 1]}${marcada ? ', con frijol' : ''}`);
   boton.setAttribute('aria-pressed', String(marcada));
 }
 
@@ -999,6 +1001,10 @@ function pintarFin() {
   pintarInerte();
   if (!terminada) return;
   ui.finTitulo.textContent = `Terminó la ronda ${s.ronda}`;
+  // El botón ¡Lotería! desaparece al ganar y el pie se vuelve inerte al terminar: si el foco
+  // estaba ahí, se perdería en la página. Pasa al título de la hoja de fin (WCAG 2.4.3).
+  const foco = document.activeElement;
+  if (!foco || foco === document.body || ui.pie.contains(foco)) ui.finTitulo.focus({ preventScroll: true });
   pintarVolver();
   ui.finResultado.textContent = textoResultado();
   // Solo en la sala: contra los simulados del teléfono no hay lugar que presumir.

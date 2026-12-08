@@ -413,6 +413,7 @@ a:hover { color: var(--tinta); }
   overflow-y: auto;
 }
 .fin h2 { margin: 0; font-family: 'Alfa Slab One', serif; font-weight: 400; font-size: 20px; line-height: 1.15; }
+.fin h2:focus:not(:focus-visible) { outline: none; }
 .fin p { margin: 0; line-height: 1.35; }
 .fin-resultado { font-size: 16px; }
 .fin-siguiente { color: var(--tinta-suave); font-size: 15px; }
