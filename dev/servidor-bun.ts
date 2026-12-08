@@ -21,6 +21,7 @@ const conexionDe = (ws: Socket): Conexion => ({
   enviar: (datos) => { ws.send(datos); },
   adjunto: () => ws.data.adjunto,
   guardarAdjunto: (a) => { ws.data.adjunto = { ...a }; },
+  cerrar: (codigo, razon) => { ws.close(codigo, razon); },
 });
 
 const motor = new Motor(
@@ -108,7 +109,7 @@ Bun.serve<Datos, never>({
       await motor.conectar(conexionDe(ws), ws.data.token, ws.data.reanudar, ws.data.origen);
     },
     async message(ws, mensaje) {
-      if (typeof mensaje === 'string') return;
+      if (typeof mensaje === 'string') { ws.close(1008, 'mensaje no válido'); return; }
       await motor.mensaje(conexionDe(ws), new Uint8Array(mensaje));
     },
     close(ws) {
