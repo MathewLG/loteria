@@ -2,6 +2,8 @@
 
 Una lotería mexicana en tiempo real para miles de personas a la vez, a pura llena, con baraja verificable y costo de cómputo cero en el plan gratuito de Cloudflare.
 
+Se juega en **https://loteria.mathewlopezg.workers.dev**. Cada cambio que llega a `main` se despliega solo (`.github/workflows/deploy.yml`).
+
 ## Estado
 
 El plan completo, con historias de usuario y tareas, está en [docs/plan-de-implementacion.md](docs/plan-de-implementacion.md).
@@ -9,14 +11,18 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] Especificación técnica y arquitectura en Cloudflare
 - [x] Dirección visual: grabado de feria a cuatro tintas
 - [x] MVP local: sala en Durable Object, cliente web, frijoles, baraja verificable, bots
-- [ ] Arte de las 39 cartas que faltan
-- [ ] Fase 0: prueba de carga con 5,000 clientes y medición de cuotas gratuitas
+- [x] Arte propio, primera versión, de las 54 cartas
+- [x] En producción en Cloudflare, con despliegue automático
 - [x] Instalable en la pantalla de inicio del teléfono
 - [x] Se abre y se juega sin internet, contra jugadores simulados
-- [ ] Audio del gritón, Turnstile
+- [x] Compartir el lugar con una imagen de la carta ganadora
+- [x] Límites por conexión contra abuso
+- [ ] Prueba de carga con 5,000 clientes en Cloudflare: 13.6% de conexiones fallidas por investigar (#66)
+- [ ] Voz del gritón y Turnstile
+- [ ] Registro de rondas pasadas en R2 (pide registrar tarjeta en Cloudflare)
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
 
-## MVP local
+## Cómo se juega
 
 Una sola sala de lotería en tiempo real. El servidor canta las cartas en un orden al azar que cualquiera puede verificar al terminar la ronda. Tú juegas desde el navegador con la interfaz y las animaciones finales.
 
@@ -83,6 +89,18 @@ La partida sin internet corre el mismo motor de la sala (`src/motor.ts`) dentro 
 
 Para probarlo en local: abre el juego una vez, y luego en las herramientas de desarrollo del navegador marca la red como *Offline* y recarga.
 
+### Compartir el lugar
+
+Al terminar una ronda en la que ganaste, la hoja de fin ofrece **Compartir mi lugar** (`public/js/compartir.js`). El teléfono dibuja una imagen vertical (1080 × 1920) con el lugar, la ronda, tu carta, tu apodo y tu estado, y la manda al menú de compartir del teléfono; donde no se pueden compartir archivos, la descarga. La imagen no pasa por el servidor. Sin internet no aparece.
+
+### Encabezados
+
+`public/_headers` pone a todo lo estático una política de seguridad de contenido (solo scripts, estilos y fuentes del propio sitio; nada en línea), `nosniff`, HSTS y demás, y un mes de caché a fuentes e íconos. Por la política, ningún script ni atributo `style` puede ir en línea en el HTML: los estilos que cambian se ponen desde JavaScript con `elemento.style`. `_headers` no entra en la lista del service worker.
+
+### Límites contra abuso
+
+Cada conexión puede mandar hasta 20 mensajes seguidos y recupera uno por segundo. Si vacía la cubeta, manda algo que no se entiende, un mensaje que solo manda la sala o texto en lugar de binario, la sala le cierra la conexión con el código 1008 (`src/motor.ts`). Un jugador de verdad manda unos cuantos mensajes por ronda.
+
 ### Cambiar la velocidad
 
 En `wrangler.jsonc`, sección `vars`: `ESPERA_MS` (antes de la ronda), `CARTA_MS` (entre cartas) y `FIN_MS` (pantalla de resultados).
@@ -97,7 +115,7 @@ Si tienes [Bun](https://bun.sh), `npm run dev:bun` corre el mismo motor sin Clou
 npm test
 ```
 
-Verifican SHA-256 y ChaCha20 contra vectores de referencia, que la baraja sea una permutación determinista y las reglas de la sala: reclamos válidos, inválidos, repetidos y reconexión.
+Verifican SHA-256 y ChaCha20 contra vectores de referencia, que la baraja sea una permutación determinista y las reglas de la sala: reclamos válidos, inválidos, repetidos, reconexión y los límites contra abuso.
 
 ## Cómo está armado
 
@@ -110,6 +128,8 @@ public/            Lo que ve el jugador (estático, sin compilar)
   js/sala-local.js La sala sin internet: el motor y jugadores simulados en el teléfono
   js/bot.js        Un jugador simulado. Lo usan la sala sin internet y scripts/bots.mjs
   js/velocidades.js  Cuántos simulados y las velocidades del juego sin internet
+  js/compartir.js  La imagen para presumir el lugar, dibujada en el teléfono
+  _headers         Encabezados de seguridad y caché de lo estático
   sw.js            Service worker: guarda el juego para abrirlo sin internet
   fuentes/         Alfa Slab One y Atkinson Hyperlegible, con sus licencias (OFL)
   generado/        Lo escribe scripts/construir.mjs; no va en el repositorio
@@ -133,7 +153,8 @@ test/                Pruebas con node:test
 
 ## Límites de esta versión
 
-- La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio. Por ahora 15 cartas tienen dibujo; las demás se ven con su número y la leyenda "arte pendiente".
+- La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio en primera versión para las 54; falta la revisión de diseño y la prueba de parecido (#31, #32).
 - Una ronda completa dura unos 5 minutos y medio (54 cartas a 6 segundos). Para probar más rápido, baja `CARTA_MS`.
 - Una sola sala, sin Turnstile y sin la voz del gritón.
+- El registro de rondas pasadas en R2 está apagado (activarlo pide registrar una tarjeta). La comprobación de la baraja al final de cada ronda sí funciona; la página `/verificar` explica que el historial no está activado.
 - Sin internet se juega solo contra jugadores simulados: varios teléfonos no pueden jugar juntos sin la sala en línea. Para eso, en una misma red Wi-Fi, está `npm run dev:telefono`.

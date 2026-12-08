@@ -70,7 +70,7 @@ Tareas:
 - [x] T-01.2 Workflow de despliegue con `wrangler-action`, que se salta si faltan secretos (S)
 - [x] T-01.3 Protección de `main`: PR obligatorio, checks requeridos, historial lineal, sin push forzado (S)
 - [x] T-01.4 Generar y subir `package-lock.json`; cambiar CI a `npm ci` (S)
-- [ ] T-01.5 Crear cuenta de Cloudflare, token con permiso de Workers y secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` (S)
+- [x] T-01.5 Crear cuenta de Cloudflare, token con permiso de Workers y secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` (S)
 - [x] T-01.6 Plantillas de issue (historia, error) y de PR con la definición de terminado (S)
 
 ### HU-02 · Prueba de carga de 5,000 jugadores
@@ -87,7 +87,7 @@ Tareas:
 - [x] T-02.1 Generador de carga escalable a partir de `scripts/bots.mjs`, con métricas y salida en JSON (M)
 - [ ] T-02.2 Marca de tiempo del servidor en CARTA para medir latencia de punta a punta sin romper el formato de 6 bytes (S)
 - [x] T-02.3 Escenarios: entrada masiva en 30 s, reconexión del 50%, sala al 100% de cupo (M)
-- [ ] T-02.4 Correr en local y en el despliegue; documentar resultados en `docs/pruebas-de-carga.md` (M)
+- [ ] T-02.4 Correr en local y en el despliegue; documentar resultados en `docs/pruebas-de-carga.md` (M). Local documentado; en Cloudflare corrió con 13.6% de conexiones fallidas (#66). `scripts/carga.mjs` ya registra el motivo de cada falla: falta repetir y documentar
 
 ### HU-03 · Sala en producción
 
@@ -99,9 +99,9 @@ Criterios de aceptación:
 - Las tipografías se sirven desde el propio sitio, no desde Google Fonts (RNF-11).
 
 Tareas:
-- [ ] T-03.1 Primer despliegue y prueba de humo (S)
-- [ ] T-03.2 Servir las tipografías desde `public/` con licencia OFL incluida (S)
-- [ ] T-03.3 Encabezados de seguridad y caché para estáticos (S)
+- [x] T-03.1 Primer despliegue y prueba de humo (S): https://loteria.mathewlopezg.workers.dev
+- [x] T-03.2 Servir las tipografías desde `public/` con licencia OFL incluida (S)
+- [x] T-03.3 Encabezados de seguridad y caché para estáticos (S): `public/_headers`
 
 ---
 
@@ -195,7 +195,7 @@ Criterios de aceptación:
 - Una página pública recibe el número de ronda y repite la verificación en el navegador.
 
 Tareas:
-- [x] T-10.1 Escribir el registro de la ronda en R2 al terminar (M)
+- [x] T-10.1 Escribir el registro de la ronda en R2 al terminar (M). En producción R2 está apagado porque activarlo pide registrar una tarjeta: la página de verificación lo explica
 - [x] T-10.2 Página de verificación (M)
 
 ### HU-11 · Instalable y rápida · RF-14, RNF-07, RNF-08
@@ -207,8 +207,8 @@ Criterios de aceptación:
 - Jugable en < 3 s en un Android de gama media con 4G; descarga inicial < 1.5 MB; < 1 MB por ronda.
 
 Tareas:
-- [ ] T-11.1 Manifest e iconos [requieren diseño aprobado] (S)
-- [ ] T-11.2 Service worker con caché de estáticos (M)
+- [x] T-11.1 Manifest e iconos (S)
+- [x] T-11.2 Service worker con caché de estáticos (M), y juego sin internet contra simulados
 - [ ] T-11.3 Medir peso y tiempos con Lighthouse en móvil (S)
 
 ---
@@ -239,8 +239,8 @@ Criterios de aceptación:
 - Una ronda completa se puede jugar solo con teclado.
 
 Tareas:
-- [ ] T-13.1 Auditoría con axe y revisión manual con lector de pantalla (M)
-- [ ] T-13.2 Correcciones (M)
+- [ ] T-13.1 Auditoría con axe y revisión manual con lector de pantalla (M). Axe hecho: un hallazgo, corregido. Ronda completa con teclado: un hallazgo de foco, corregido. Falta la revisión con TalkBack y VoiceOver en un teléfono real
+- [x] T-13.2 Correcciones de la auditoría con axe y teclado (M)
 
 ### HU-14 · Protección contra abuso · RNF-12
 
@@ -252,7 +252,7 @@ Criterios de aceptación:
 
 Tareas:
 - [ ] T-14.1 Integrar Turnstile en la entrada (M)
-- [ ] T-14.2 Límites y cierre por abuso en el motor, con pruebas (S)
+- [x] T-14.2 Límites y cierre por abuso en el motor, con pruebas (S): cubeta de 20 mensajes por conexión, cierre 1008
 
 ### HU-15 · Panel de administración · RF-15
 
@@ -309,7 +309,7 @@ Tareas:
 
 ### HU-19 · Compartir el resultado · RF-13
 *Como ganador quiero compartir una imagen con mi lugar, para presumirlo.*
-- [ ] T-19.1 Imagen generada en el cliente con lugar, ronda y link (M)
+- [x] T-19.1 Imagen generada en el cliente con lugar, ronda y link (M)
 
 ### HU-20 · Mapa de ganadores · RF-12
 *Como jugador quiero ver de qué estados juega la gente, para sentir el tamaño del juego.*
@@ -328,8 +328,13 @@ Tareas:
 
 ## Avance
 
-- **Fase 1:** historias HU-05 a HU-10 terminadas y revisadas por QA y UI/UX. Pendiente: HU-11 (PWA, espera la aprobación del icono).
-- **Fase 0:** prueba de carga local hecha (`docs/pruebas-de-carga.md`). `main` protegida y `package-lock.json` fijado. Pendiente que depende del dueño del repo: cuenta y secretos de Cloudflare.
+- **En producción** desde la Fase 1 en https://loteria.mathewlopezg.workers.dev, con despliegue automático en cada merge a `main`.
+- **Fase 0:** queda abierta solo por #66 (conexiones fallidas con 5,000 clientes en Cloudflare).
+- **Fase 2:** encabezados de seguridad, límites contra abuso y auditoría de accesibilidad con axe y teclado hechos. Faltan Turnstile (pide crear el widget en Cloudflare), la voz del gritón, la revisión con lector de pantalla en teléfono, el panel, la observabilidad y el arte final y legal.
+- **Fase 3:** compartir el resultado y mapa de ganadores hechos.
+
+- **Fase 1:** historias HU-05 a HU-11 terminadas. HU-11 (instalable y sin internet) quedó lista; falta medir con Lighthouse (T-11.3).
+- **Fase 0:** prueba de carga local hecha (`docs/pruebas-de-carga.md`). `main` protegida, `package-lock.json` fijado, cuenta y secretos de Cloudflare listos.
 - **Hallazgo de la prueba de carga:** tiempo de gracia de 10 s después de la última carta (#39).
 - **Hallazgo de costo:** sin escrituras por jugador; pase firmado para reconexión (#57).
 
