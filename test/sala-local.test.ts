@@ -8,7 +8,8 @@ import { FASE, T, codificarLoteria, decodificar, mascaraCantadas } from '../publ
 import { aHex } from '../public/js/baraja.js';
 import { verificarRonda } from '../public/js/verificacion.js';
 
-const RAPIDA = { esperaMs: 300, cartaMs: 40, finMs: 5000, graciaMs: 3000 };
+// Sin alargar por voz: estas pruebas juegan rondas enteras en milisegundos.
+const RAPIDA = { esperaMs: 300, cartaMs: 40, finMs: 5000, graciaMs: 3000, alargarPorVoz: false };
 
 /** Un jugador como app.js: se conecta por el "WebSocket" de la sala local y junta lo que llega. */
 function jugador(sala: ReturnType<typeof crearSalaLocal>, token = aHex(new Uint8Array(16).fill(7))) {
@@ -109,12 +110,13 @@ test('sin internet se juega contra 10 simulados y la velocidad cambia cada cuán
   assert.equal(porDefecto.velocidad, 'tranquila');
   porDefecto.cerrar();
 
-  // Con "rapida" la sala anuncia 2 s entre cartas.
+  // Con "rapida" la sala anuncia al menos 2 s entre cartas; la primera se alarga lo que dure
+  // «¡Se va y se corre con…!» y el nombre, pero sigue más rápida que el ritmo de la sala.
   const sala = crearSalaLocal(motor, { bots: 0, velocidad: 'rapida', config: { esperaMs: 100 } });
   try {
     const yo = jugador(sala);
     const carta = await yo.siguiente(T.CARTA);
-    assert.equal(carta.msSiguiente, VELOCIDADES.rapida.cartaMs);
+    assert.ok(carta.msSiguiente >= VELOCIDADES.rapida.cartaMs && carta.msSiguiente < VELOCIDADES.tranquila.cartaMs, String(carta.msSiguiente));
   } finally {
     sala.cerrar();
   }

@@ -7,8 +7,16 @@ import { LINEAS } from './voz-lineas.js';
 export const PAUSA_S = 0.15;
 /** La campanita de carta nueva suena primero; la voz entra después de ella. */
 export const ENTRADA_S = 0.3;
-/** Margen antes de la siguiente carta para no pisarla. */
-const MARGEN_S = 0.4;
+/**
+ * Holgura después de lo que canta el gritón, antes de la siguiente carta: cubre lo que tarda
+ * la carta en llegar por la red y la voz en bajarse y decodificarse en el teléfono.
+ */
+export const HOLGURA_S = 0.9;
+/**
+ * Con este ritmo o más lento (el de la sala en línea, 6 s) se canta también la frase.
+ * A ritmos más rápidos (normal y rápida sin internet) se canta solo el nombre.
+ */
+export const RITMO_CON_FRASE_MS = 6000;
 
 const dos = (/** @type {number} */ n) => String(n).padStart(2, '0');
 
@@ -47,29 +55,41 @@ export function fraseDe(carta, indiceGrito) {
 }
 
 /**
- * Lo que canta el gritón cuando sale una carta. El nombre siempre va; la frase solo
- * si cabe antes de la siguiente carta (en velocidad rápida casi nunca cabe).
- * @param {{ carta: number, indice: number, catalogo: number, ronda: number, indiceGrito: number, msSiguiente: number }} c
- *   indice cuenta desde 1; catalogo es cuántas cartas tiene la ronda.
+ * @typedef {{ carta: number, indice: number, catalogo: number, ronda: number, indiceGrito: number, ritmoMs: number }} CartaCantada
+ *   indice cuenta desde 1; catalogo es cuántas cartas tiene la ronda; ritmoMs es el tiempo
+ *   base entre cartas de la sala (6 s en línea).
+ */
+
+/**
+ * Lo que canta el gritón cuando sale una carta. Lo calculan igual la sala (para saber cuánto
+ * esperar) y el teléfono (para cantarlo), así que nunca se corta: la carta dura lo que haga falta.
+ * @param {CartaCantada} c
  * @returns {string[]}
  */
-export function lineasDeCarta({ carta, indice, catalogo, ronda, indiceGrito, msSiguiente }) {
+export function lineasDeCarta({ carta, indice, catalogo, ronda, indiceGrito, ritmoMs }) {
   /** @type {string[]} */
-  let base;
+  let lineas;
   if (indice === 1) {
     // Las dos fórmulas de arranque se alternan entre rondas.
-    base = [ronda % 2 === 0 ? 'INI-01' : 'INI-02', nombreDe(carta, 'B')].filter(existe);
+    lineas = [ronda % 2 === 0 ? 'INI-01' : 'INI-02', nombreDe(carta, 'B')].filter(existe);
   } else if (indice === catalogo) {
-    base = ['JUE-01', nombreDe(carta, 'C')].filter(existe);
+    lineas = ['JUE-01', nombreDe(carta, 'C')].filter(existe);
   } else {
-    base = [nombreDe(carta, 'A')];
+    lineas = [nombreDe(carta, 'A')];
   }
-  const disponible = msSiguiente / 1000 - ENTRADA_S - MARGEN_S;
-  // Si ni la fórmula de arranque cabe, se queda solo el nombre de la carta.
-  if (base.length > 1 && duracion(base) > disponible) base = base.slice(-1);
   const frase = fraseDe(carta, indiceGrito);
-  if (frase && duracion([...base, frase]) <= disponible) return [...base, frase];
-  return base;
+  if (frase && ritmoMs >= RITMO_CON_FRASE_MS) lineas.push(frase);
+  return lineas;
+}
+
+/**
+ * Cuánto debe durar una carta antes de que salga la siguiente: el ritmo de la sala, o más si
+ * lo que canta el gritón no cabe. Así el audio nunca se corta.
+ * @param {CartaCantada} c
+ */
+export function msDeCarta(c) {
+  const necesario = Math.ceil((ENTRADA_S + duracion(lineasDeCarta(c)) + HOLGURA_S) * 1000);
+  return Math.max(c.ritmoMs, necesario);
 }
 
 /**
