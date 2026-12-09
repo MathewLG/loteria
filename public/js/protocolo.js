@@ -10,6 +10,7 @@ export const T = {
   ELECCION: 0x15,  // sala → jugador: respuesta a ELIJO, 19 bytes (con el pase)
   GANADORES: 0x16, // sala → todos: al final, los primeros ganadores y cuántos hubo por estado
   TU_ESTADO: 0x17, // sala → jugador: el estado con el que cuenta, 3 bytes
+  RELOJ: 0x18,     // sala → quien lo pidió (pruebas de carga): hora de la sala al cantar, 12 bytes
   LOTERIA: 0x20,   // jugador → sala: reclamo con su tabla marcada
   ELIJO: 0x21,     // jugador → sala: elige una de las tablas ofrecidas, 4 bytes
   APODO: 0x22,     // jugador → sala: su apodo cambió, 5 bytes
@@ -222,6 +223,22 @@ export function codificarTuEstado(estado, elegido) {
   return Uint8Array.of(T.TU_ESTADO, estado, elegido ? 1 : 0);
 }
 
+/**
+ * RELOJ, sala → quien conectó con reloj=1: [0x18, ronda u16, indice u8, ms f64].
+ * La hora de la sala (ms desde 1970) al mandar la carta `indice`. Va aparte para que la carta
+ * siga pesando 6 bytes y los jugadores no reciban nada de más: solo lo pide la prueba de carga,
+ * para medir la latencia de punta a punta (T-02.2).
+ */
+export function codificarReloj(ronda, indice, ms) {
+  const b = new Uint8Array(12);
+  const v = new DataView(b.buffer);
+  v.setUint8(0, T.RELOJ);
+  v.setUint16(1, ronda, true);
+  v.setUint8(3, indice);
+  v.setFloat64(4, ms, true);
+  return b;
+}
+
 /** MI_ESTADO, jugador → sala: [0x23, estado u8], 0..32 (0 = prefiero no decir). */
 export function codificarMiEstado(estado) {
   return Uint8Array.of(T.MI_ESTADO, estado);
@@ -323,6 +340,9 @@ export function decodificar(datos) {
       case T.TU_ESTADO:
         if (b.length !== 3) return null;
         return { tipo, estado: b[1], elegido: b[2] === 1 };
+      case T.RELOJ:
+        if (b.length !== 12) return null;
+        return { tipo, ronda: v.getUint16(1, true), indice: b[3], ms: v.getFloat64(4, true) };
       case T.MI_ESTADO:
         if (b.length !== 2) return null;
         return { tipo, estado: b[1] };

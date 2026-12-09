@@ -2,7 +2,8 @@
 // mientras nadie manda nada, el objeto puede dormir sin cerrar las conexiones.
 
 import { DurableObject } from 'cloudflare:workers';
-import { CIERRE_ABUSO, Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config, type RegistroRonda } from './motor.ts';
+import { CIERRE_ABUSO, Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config } from './motor.ts';
+import { guardarEnR2, guardarEnSala, leerDeSala, pedidoDe, respuestaJson } from './rondas.ts';
 
 export interface Env {
   SALA: DurableObjectNamespace<Sala>;
@@ -37,6 +38,9 @@ function config(env: Env): Config {
   };
 }
 
+/** Etiqueta de las conexiones que pidieron la hora de la sala con cada carta (reloj=1). */
+const ETIQUETA_RELOJ = 'reloj';
+
 function conexionDe(ws: WebSocket): Conexion {
   return {
     enviar(datos) {
@@ -50,11 +54,6 @@ function conexionDe(ws: WebSocket): Conexion {
   };
 }
 
-/** Clave en R2 de una ronda: rondas/AAAA-MM-DD/{ronda}-{huella8}.json */
-export function claveRonda(r: RegistroRonda): string {
-  return `rondas/${new Date(r.fin).toISOString().slice(0, 10)}/${r.ronda}-${r.huella.slice(0, 8)}.json`;
-}
-
 export class Sala extends DurableObject<Env> {
   private motor: Motor;
 
@@ -65,6 +64,8 @@ export class Sala extends DurableObject<Env> {
     this.motor = new Motor(
       {
         conexiones: () => ctx.getWebSockets().map(conexionDe),
+        // La etiqueta se pone al aceptar la conexión; así no se lee el adjunto de cada jugador por carta.
+        conexionesConReloj: () => ctx.getWebSockets(ETIQUETA_RELOJ).map(conexionDe),
         programarAlarma: async (enMs) => { await almacen.setAlarm(Date.now() + enMs); },
         hayAlarma: async () => (await almacen.getAlarm()) !== null,
         leer: (clave) => almacen.get(clave),
@@ -76,20 +77,13 @@ export class Sala extends DurableObject<Env> {
         },
         ahora: () => Date.now(),
         aleatorio: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        // Workers Logs guarda cada objeto con sus campos, para buscar y graficar (wrangler.jsonc).
+        // Las alertas de cuota van como advertencia, para filtrarlas por nivel.
+        registrar: (evento) => { if (evento.evento === 'cuota') console.warn(evento); else console.log(evento); },
+        // Con R2 el registro va ahí; sin R2, al almacenamiento de la propia sala (src/rondas.ts).
         guardarRonda: rondas
-          ? async (registro) => {
-            const clave = claveRonda(registro);
-            const cuerpo = JSON.stringify({ ...registro, clave: clave.slice('rondas/'.length, -'.json'.length) });
-            const opciones = { httpMetadata: { contentType: 'application/json' } };
-            await rondas.put(clave, cuerpo, opciones);
-            await rondas.put('rondas/ultima.json', cuerpo, opciones);
-            // Índice de las 20 rondas más recientes, para el selector de verificar.html.
-            const previo = await rondas.get('rondas/recientes.json');
-            const lista: unknown[] = previo ? await previo.json() : [];
-            const entrada = { clave: clave.slice('rondas/'.length, -'.json'.length), ronda: registro.ronda, fecha: new Date(registro.fin).toISOString(), ganadores: registro.ganadores };
-            await rondas.put('rondas/recientes.json', JSON.stringify([entrada, ...lista].slice(0, 20)), opciones);
-          }
-          : undefined,
+          ? (registro) => guardarEnR2(rondas, registro)
+          : (registro) => guardarEnSala(almacen, registro),
       },
       config(env),
     );
@@ -97,6 +91,12 @@ export class Sala extends DurableObject<Env> {
 
   async fetch(peticion: Request): Promise<Response> {
     const url = new URL(peticion.url);
+    // Sin R2, el Worker manda aquí las consultas de rondas pasadas. No cuentan como entrada a la sala.
+    if (url.pathname.startsWith('/api/rondas/')) {
+      const pedido = pedidoDe(url);
+      await this.motor.contarConsulta();
+      return pedido ? leerDeSala(this.ctx.storage, pedido) : respuestaJson(null, 404);
+    }
     const token = url.searchParams.get('t') ?? '';
     if (!TOKEN_VALIDO.test(token)) return new Response('Token inválido', { status: 400 });
 
@@ -119,11 +119,12 @@ export class Sala extends DurableObject<Env> {
 
     const par = new WebSocketPair();
     const [cliente, servidor] = [par[0], par[1]];
-    this.ctx.acceptWebSocket(servidor);
     // El estado sale de la ubicación aproximada que Cloudflare deduce de la conexión; no se guarda,
     // vive en la conexión y solo se usa en la pantalla de ganadores.
     const cf = peticion.cf as { country?: string; regionCode?: string } | undefined;
-    await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url), origenDe(url, cf?.country, cf?.regionCode));
+    const origen = origenDe(url, cf?.country, cf?.regionCode);
+    this.ctx.acceptWebSocket(servidor, origen.reloj ? [ETIQUETA_RELOJ] : []);
+    await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url), origen);
     return new Response(null, { status: 101, webSocket: cliente });
   }
 

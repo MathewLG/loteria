@@ -30,6 +30,7 @@ La prueba espera a que todos los clientes entren y mide **la siguiente ronda com
 ## Qué mide
 
 - **Dispersión por carta:** para cada carta, la diferencia entre el cliente que la recibió primero y el último. Es la latencia de difusión sin necesitar una marca de tiempo del servidor, porque todos los clientes corren en la misma máquina con el mismo reloj.
+- **Latencia de punta a punta:** los clientes de la prueba conectan con `reloj=1` y la sala les manda, justo después de cada carta, la hora a la que la cantó (mensaje `RELOJ`, 12 bytes). La latencia es la llegada de la carta menos esa hora. Los jugadores no piden `reloj=1` y no reciben nada de más; la carta sigue pesando 6 bytes. Contra Cloudflare compara el reloj de esta máquina con el de la sala, así que incluye su desfase (con NTP, unos milisegundos).
 - **Retraso por cliente:** cuánto tardó cada recepción respecto a la primera de esa carta.
 - **Conexiones fallidas:** el motivo que da el WebSocket, el segundo de la prueba en que falló (agrupado en tramos de 5 s) y, para las primeras de cada proceso, la respuesta HTTP de la misma dirección: `503 llena` o `503 cuota` vienen de la sala, `429` o `5xx` de Cloudflare, y un error de red apunta al cliente. Sirve para el issue #66.
 - **Respuesta a reclamos:** de enviar LOTERIA a recibir RESULTADO.

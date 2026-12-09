@@ -3,7 +3,7 @@
 // en el servidor local con Bun y en las pruebas.
 
 import {
-  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion,
+  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion, codificarReloj,
   codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, codificarTuEstado, cumpleFigura,
   decodificar,
   mascaraCantadas,
@@ -33,6 +33,8 @@ export interface Adjunto {
   estado?: number;
   /** El estado lo eligió el jugador; si no, es el que Cloudflare dedujo de la conexión. */
   estadoElegido?: boolean;
+  /** Pidió la hora de la sala con cada carta (reloj=1): lo usa la prueba de carga. */
+  reloj?: boolean;
   /** Mensajes que todavía puede mandar (ver CUBETA_MENSAJES) y cuándo se contó por última vez. */
   fichas?: number;
   fichasEn?: number;
@@ -57,6 +59,8 @@ export interface Origen {
   estado?: number;
   /** El que eligió el jugador, si eligió uno: gana sobre el de Cloudflare, que en México a veces sale en otro estado. */
   estadoElegido?: number;
+  /** Quiere la hora de la sala con cada carta (mensaje RELOJ). Solo lo pide la prueba de carga. */
+  reloj?: boolean;
 }
 
 export interface Conexion {
@@ -80,6 +84,11 @@ export interface RegistroRonda {
 
 export interface Entorno {
   conexiones(): Conexion[];
+  /**
+   * Opcional: solo las conexiones que pidieron RELOJ, sin leer el adjunto de cada una
+   * (en el Durable Object, por etiqueta). Sin esto se filtran todas por su adjunto.
+   */
+  conexionesConReloj?(): Conexion[];
   programarAlarma(enMs: number): Promise<void>;
   hayAlarma(): Promise<boolean>;
   leer<V>(clave: string): Promise<V | undefined>;
@@ -89,6 +98,8 @@ export interface Entorno {
   leerPrefijo<V>(prefijo: string): Promise<Map<string, V>>;
   ahora(): number;
   aleatorio(n: number): Uint8Array;
+  /** Opcional: dejar un evento en el registro de la sala (métricas y alertas, HU-16). */
+  registrar?(evento: Evento): void;
   /** Opcional: guardar el registro de una ronda terminada (R2 en producción). */
   guardarRonda?(registro: RegistroRonda): Promise<void>;
 }
@@ -121,13 +132,40 @@ export interface EstadoSala {
 }
 
 /**
- * Solicitudes del día según el modelo de cobro de Cloudflare:
- * cada conexión cuenta 1 y los mensajes entrantes cuentan 1 por cada 20.
+ * Solicitudes del día según el modelo de cobro de Cloudflare: cada conexión, cada alarma y
+ * cada consulta de rondas pasadas cuentan 1, y los mensajes entrantes 1 por cada 20.
  */
 export interface Cuota {
   dia: string;
   conexiones: number;
   mensajes: number;
+  /** Alarmas de la sala: una por carta, más la espera y el fin de cada ronda. */
+  alarmas?: number;
+  /** Consultas de /api/rondas que llegan a la sala (sin R2). */
+  consultas?: number;
+  /** Conexiones que no entraron por sala llena o por cuota. */
+  rechazos?: number;
+  /** Fracciones de la cuota ya avisadas hoy en el registro (ver UMBRALES_AVISO). */
+  avisos?: number[];
+}
+
+/** Al cruzar estas fracciones de la cuota diaria la sala deja una alerta en el registro (HU-16). */
+export const UMBRALES_AVISO = [0.7, 0.9];
+
+/** Lo que la sala deja en el registro (Workers Logs en producción). Un objeto plano por evento. */
+export type Evento =
+  | { evento: 'ronda'; ronda: number; jugadores: number; ganadores: number; descalificados: number; cartas: number; duracionS: number; cuota: ResumenCuota }
+  | { evento: 'cuota'; nivel: 'alerta'; umbral: number; cuota: ResumenCuota };
+
+export interface ResumenCuota {
+  dia: string;
+  solicitudes: number;
+  fraccion: number;
+  conexiones: number;
+  mensajes: number;
+  alarmas: number;
+  consultas: number;
+  rechazos: number;
 }
 
 /** Respuesta cuando no se admite a alguien: va como JSON en un HTTP 503. */
@@ -173,6 +211,7 @@ export function origenDe(url: URL, pais?: string, region?: string): Origen {
     apodo: Number.isInteger(apodo) ? apodo : undefined,
     estado: estadoDe(pais, region),
     estadoElegido: Number.isInteger(elegido) && elegido >= 0 && elegido < CASILLAS_DE_ESTADO ? elegido : undefined,
+    ...(url.searchParams.get('reloj') === '1' ? { reloj: true } : {}),
   };
 }
 
@@ -309,7 +348,34 @@ export class Motor {
   /** Solicitudes consumidas hoy. */
   async solicitudesHoy(): Promise<number> {
     const q = await this.cuotaDeHoy();
-    return q.conexiones + Math.ceil(q.mensajes / 20);
+    return q.conexiones + (q.alarmas ?? 0) + (q.consultas ?? 0) + Math.ceil(q.mensajes / 20);
+  }
+
+  /** Una consulta de rondas pasadas llegó a la sala: también cuenta para la cuota. */
+  async contarConsulta(): Promise<void> {
+    const q = await this.cuotaDeHoy();
+    q.consultas = (q.consultas ?? 0) + 1;
+  }
+
+  private async resumenCuota(): Promise<ResumenCuota> {
+    const q = await this.cuotaDeHoy();
+    const solicitudes = await this.solicitudesHoy();
+    return {
+      dia: q.dia, solicitudes, fraccion: Math.round((solicitudes / this.cfg.cuotaDiaria) * 1000) / 1000,
+      conexiones: q.conexiones, mensajes: q.mensajes, alarmas: q.alarmas ?? 0, consultas: q.consultas ?? 0, rechazos: q.rechazos ?? 0,
+    };
+  }
+
+  /** Deja una alerta la primera vez en el día que la cuota cruza cada umbral. */
+  private async avisarCuota(): Promise<void> {
+    if (!this.env.registrar) return;
+    const q = await this.cuotaDeHoy();
+    const fraccion = (await this.solicitudesHoy()) / this.cfg.cuotaDiaria;
+    for (const umbral of UMBRALES_AVISO) {
+      if (fraccion < umbral || q.avisos?.includes(umbral)) continue;
+      q.avisos = [...(q.avisos ?? []), umbral];
+      this.env.registrar({ evento: 'cuota', nivel: 'alerta', umbral, cuota: await this.resumenCuota() });
+    }
   }
 
   /** El contador vive en memoria y se guarda en cada paso del reloj, no en cada mensaje. */
@@ -326,11 +392,13 @@ export class Motor {
     q.conexiones += 1;
     const ahora = this.env.ahora();
     if ((await this.solicitudesHoy()) >= this.cfg.cuotaDiaria * this.cfg.umbralCuota) {
+      q.rechazos = (q.rechazos ?? 0) + 1;
       await this.guardarCuota();
       const manana = Math.floor(ahora / DIA_MS + 1) * DIA_MS;
       return { razon: 'cuota', reintentarEnMs: manana - ahora };
     }
     if (this.env.conexiones().length >= this.cfg.cupo) {
+      q.rechazos = (q.rechazos ?? 0) + 1;
       // Al menos 5 s, para que nadie reintente en ráfaga.
       return { razon: 'llena', reintentarEnMs: Math.max(5000, await this.msHastaSiguienteRonda()) };
     }
@@ -378,6 +446,7 @@ export class Motor {
       apodo: apodoValido(origen.apodo),
       estado: estadoValido(origen.estadoElegido ?? origen.estado),
       estadoElegido: origen.estadoElegido !== undefined,
+      ...(origen.reloj ? { reloj: true } : {}),
     };
     c.guardarAdjunto(a);
     c.enviar(this.estadoPara(e, a));
@@ -534,6 +603,9 @@ export class Motor {
   async alarma(): Promise<void> {
     const e = await this.env.leer<EstadoSala>(CLAVE_ESTADO);
     if (!e) return;
+    const q = await this.cuotaDeHoy();
+    q.alarmas = (q.alarmas ?? 0) + 1;
+    await this.avisarCuota();
     await this.guardarCuota();
     await this.guardarGanadores();
     // Si el objeto durmió, la memoria de ganadores se recarga de sus lotes.
@@ -569,6 +641,9 @@ export class Motor {
     await this.env.programarAlarma(espera);
     const conexiones = this.env.conexiones();
     this.difundir(conexiones, codificarCarta(e.ronda, e.cantadas, carta, espera));
+    // La hora va después de la carta: quien mide compara cuándo le llegó la carta contra esta hora.
+    const conReloj = this.env.conexionesConReloj?.() ?? conexiones.filter((c) => c.adjunto()?.reloj);
+    if (conReloj.length) this.difundir(conReloj, codificarReloj(e.ronda, e.cantadas, this.env.ahora()));
     this.difundir(conexiones, codificarStats(conexiones.length, e.ganadores));
   }
 
@@ -598,8 +673,14 @@ export class Motor {
     await this.env.programarAlarma(finMs);
     const semilla = deHex(e.semilla);
     const conexiones = this.env.conexiones();
+    const g = await this.ganadoresDe(e.ronda);
     this.difundir(conexiones, codificarFin(e.ronda, e.ganadores, semilla, finMs));
-    this.difundir(conexiones, this.mensajeGanadores(e, await this.ganadoresDe(e.ronda)));
+    this.difundir(conexiones, this.mensajeGanadores(e, g));
+    this.env.registrar?.({
+      evento: 'ronda', ronda: e.ronda, jugadores: conexiones.length, ganadores: e.ganadores,
+      descalificados: g.descalificados.size, cartas: e.cantadas,
+      duracionS: e.inicio ? Math.round((fin - e.inicio) / 1000) : 0, cuota: await this.resumenCuota(),
+    });
     if (this.env.guardarRonda) {
       try {
         await this.env.guardarRonda({
@@ -644,6 +725,7 @@ export class Motor {
         const a: Adjunto = {
           token: anterior.token, ronda, lugar: 0, ultimoReclamo: -1, base: cartaEnJuego(anterior), elegida: 0, espectador: false,
           apodo: anterior.apodo, estado: anterior.estado, estadoElegido: anterior.estadoElegido,
+          ...(anterior.reloj ? { reloj: true } : {}),
         };
         c.guardarAdjunto(a);
         c.enviar(this.estadoPara(e, a));

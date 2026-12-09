@@ -85,7 +85,7 @@ Criterios de aceptación:
 
 Tareas:
 - [x] T-02.1 Generador de carga escalable a partir de `scripts/bots.mjs`, con métricas y salida en JSON (M)
-- [ ] T-02.2 Marca de tiempo del servidor en CARTA para medir latencia de punta a punta sin romper el formato de 6 bytes (S)
+- [x] T-02.2 Marca de tiempo del servidor en CARTA para medir latencia de punta a punta sin romper el formato de 6 bytes (S): mensaje `RELOJ` aparte, solo para quien conecta con `reloj=1`
 - [x] T-02.3 Escenarios: entrada masiva en 30 s, reconexión del 50%, sala al 100% de cupo (M)
 - [ ] T-02.4 Correr en local y en el despliegue; documentar resultados en `docs/pruebas-de-carga.md` (M). Local documentado; en Cloudflare corrió con 13.6% de conexiones fallidas (#66). `scripts/carga.mjs` ya registra el motivo de cada falla: falta repetir y documentar
 
@@ -195,7 +195,7 @@ Criterios de aceptación:
 - Una página pública recibe el número de ronda y repite la verificación en el navegador.
 
 Tareas:
-- [x] T-10.1 Escribir el registro de la ronda en R2 al terminar (M). En producción R2 está apagado porque activarlo pide registrar una tarjeta: la página de verificación lo explica
+- [x] T-10.1 Escribir el registro de la ronda al terminar (M). En R2 si está el binding; sin R2 (pide registrar una tarjeta), las últimas 300 rondas van al almacenamiento de la sala
 - [x] T-10.2 Página de verificación (M)
 
 ### HU-11 · Instalable y rápida · RF-14, RNF-07, RNF-08
@@ -275,8 +275,8 @@ Criterios de aceptación:
 - Alertas al 70% de la cuota diaria y con difusión p99 > 800 ms.
 
 Tareas:
-- [ ] T-16.1 Registrar métricas con Workers Analytics Engine o logs estructurados (M)
-- [ ] T-16.2 Runbook de una página (S)
+- [x] T-16.1 Registrar métricas con Workers Analytics Engine o logs estructurados (M): un evento por ronda en Workers Logs y alertas de cuota al 70% y 90%. La difusión p99 y el desfase del reloj se miden con la prueba de carga, no con jugadores
+- [x] T-16.2 Runbook de una página (S): `docs/runbook.md`
 
 ### HU-17 · Arte final y legal · RNF-15
 

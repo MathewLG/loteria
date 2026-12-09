@@ -17,9 +17,10 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] Se abre y se juega sin internet, contra jugadores simulados
 - [x] Compartir el lugar con una imagen de la carta ganadora
 - [x] Límites por conexión contra abuso
+- [x] Métricas por ronda y alertas de cuota en Workers Logs ([runbook](docs/runbook.md))
 - [ ] Prueba de carga con 5,000 clientes en Cloudflare: 13.6% de conexiones fallidas por investigar (#66)
 - [ ] Voz del gritón y Turnstile
-- [ ] Registro de rondas pasadas en R2 (pide registrar tarjeta en Cloudflare)
+- [x] Rondas pasadas verificables, guardadas en la propia sala (sin R2)
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
 
 ## Cómo se juega
@@ -101,6 +102,12 @@ Al terminar una ronda en la que ganaste, la hoja de fin ofrece **Compartir mi lu
 
 Cada conexión puede mandar hasta 20 mensajes seguidos y recupera uno por segundo. Si vacía la cubeta, manda algo que no se entiende, un mensaje que solo manda la sala o texto en lugar de binario, la sala le cierra la conexión con el código 1008 (`src/motor.ts`). Un jugador de verdad manda unos cuantos mensajes por ronda.
 
+### Métricas
+
+Al terminar cada ronda la sala deja en Workers Logs un evento con jugadores, ganadores, descalificados, duración y la cuota del día, y una advertencia la primera vez que la cuota cruza 70% y 90%. Cómo leerlos y qué hacer con cada alerta: [docs/runbook.md](docs/runbook.md).
+
+La cuota que cuenta la sala incluye conexiones, alarmas (una por carta), consultas de rondas pasadas y mensajes entrantes (1 por cada 20). Con ella decide cerrar la entrada al 90%.
+
 ### Cambiar la velocidad
 
 En `wrangler.jsonc`, sección `vars`: `ESPERA_MS` (antes de la ronda), `CARTA_MS` (entre cartas) y `FIN_MS` (pantalla de resultados).
@@ -156,5 +163,5 @@ test/                Pruebas con node:test
 - La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio en primera versión para las 54; falta la revisión de diseño y la prueba de parecido (#31, #32).
 - Una ronda completa dura unos 5 minutos y medio (54 cartas a 6 segundos). Para probar más rápido, baja `CARTA_MS`.
 - Una sola sala, sin Turnstile y sin la voz del gritón.
-- El registro de rondas pasadas en R2 está apagado (activarlo pide registrar una tarjeta). La comprobación de la baraja al final de cada ronda sí funciona; la página `/verificar` explica que el historial no está activado.
+- Sin R2 (activarlo pide registrar una tarjeta), la sala guarda las últimas 300 rondas, poco más de un día, en su propio almacenamiento (`src/rondas.ts`), y `/verificar` las ofrece. Cada consulta de `/verificar` cuenta como una solicitud a la sala en la cuota diaria. Con el binding `RONDAS` de R2 se guardan todas y se leen sin pasar por la sala.
 - Sin internet se juega solo contra jugadores simulados: varios teléfonos no pueden jugar juntos sin la sala en línea. Para eso, en una misma red Wi-Fi, está `npm run dev:telefono`.
