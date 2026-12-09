@@ -77,8 +77,19 @@ export const GRITOS = {
  * @returns {string | null}
  */
 export function gritoPara(carta, huella) {
+  const i = indiceGrito(carta, huella);
+  return i < 0 ? null : GRITOS[carta][i].texto;
+}
+
+/**
+ * Cuál de las frases de la carta toca en esta ronda (o -1 si no tiene frase).
+ * La voz del gritón la usa para cantar la misma frase que se ve en pantalla.
+ * @param {number} carta
+ * @param {Uint8Array | null} huella
+ */
+export function indiceGrito(carta, huella) {
   const opciones = GRITOS[carta];
-  if (!opciones || opciones.length === 0) return null;
+  if (!opciones || opciones.length === 0) return -1;
   const semilla = huella && huella.length ? huella[carta % huella.length] + huella[0] * 7 : 0;
-  return opciones[(semilla + carta) % opciones.length].texto;
+  return (semilla + carta) % opciones.length;
 }

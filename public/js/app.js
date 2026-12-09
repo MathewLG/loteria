@@ -4,12 +4,16 @@ import {
 import { aHex, igualesBytes } from './baraja.js';
 import { NOMBRES, SVG_FRIJOL, svgCarta, svgReverso } from './cartas.js';
 import { RACHA_VACIA, registrarToque } from './frijoles.js';
-import { gritoPara } from './versos.js';
+import { gritoPara, indiceGrito } from './versos.js';
 import { codigoDeApodo, generarApodo } from './apodos.js';
 import { htmlListaGanadores, htmlMapaGanadores } from './ganadores.js';
 import { ESTADOS } from './estados.js';
 import { agacharMusica, sonar } from './audio.js';
 import './menu-audio.js';
+import { cantar, decir as hablar } from './voz.js';
+import {
+  LINEAS_ESPERA, gritoDeLoteria, lineaDeEleccion, lineasDeCarta, lineasDeFin,
+} from './voz-logica.js';
 import './instalar.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
 import { duracionAproximada, msHastaSiguienteRonda, textoBoton } from './estado-ui.js';
@@ -93,6 +97,8 @@ const s = {
   semilla: null,
   marcadas: 0,
   lugar: 0,
+  /** La ronda en la que el gritón ya gritó «¡Lotería!», para no repetirlo. */
+  gritoRonda: -1,
   jugadores: 0,
   ganadores: 0,
   limite: 0,
@@ -378,8 +384,10 @@ function manejar(m) {
         construirTabla();
       }
       pintarEleccion();
-      if (m.ok) anunciar(m.indice === 0 ? 'Juegas con tu carta de siempre.' : `Cambiaste a ${textoOpcion(m.indice).toLowerCase()}. Te la guardamos para las siguientes rondas.`);
-      else decir('Ya no se puede cambiar de carta.');
+      if (m.ok) {
+        anunciar(m.indice === 0 ? 'Juegas con tu carta de siempre.' : `Cambiaste a ${textoOpcion(m.indice).toLowerCase()}. Te la guardamos para las siguientes rondas.`);
+        hablar([lineaDeEleccion(m.indice)]);
+      } else decir('Ya no se puede cambiar de carta.');
       break;
     case T.CARTA: {
       if (m.ronda !== s.ronda || m.indice <= s.cantadas.length) return;
@@ -396,6 +404,10 @@ function manejar(m) {
       anunciar(`Salió ${NOMBRES[m.carta - 1]}. ${gritoPara(m.carta, s.huella) ?? ''}`);
       agacharMusica();
       sonar('carta');
+      cantar(lineasDeCarta({
+        carta: m.carta, indice: m.indice, catalogo: s.catalogo, ronda: s.ronda,
+        indiceGrito: indiceGrito(m.carta, s.huella), msSiguiente: m.msSiguiente || s.msEntreCartas,
+      }));
       pintarCantor(true);
       pintarInerte();
       pintarInfo();
@@ -405,6 +417,8 @@ function manejar(m) {
       break;
     }
     case T.STATS:
+      // Cuando alguien llena su carta, el gritón lo canta para toda la sala, una vez por ronda.
+      if (m.ganadores > 0 && s.ganadores === 0 && !s.lugar) gritarLoteria();
       s.jugadores = m.jugadores;
       s.ganadores = m.ganadores;
       pintarInfo();
@@ -415,16 +429,20 @@ function manejar(m) {
         s.lugar = m.lugar;
         decir(`¡Lotería! Llegaste en el lugar ${m.lugar}.`, true);
         sonar('ganar');
+        hablar(s.gritoRonda === s.ronda ? ['JUE-05'] : [gritoDeLoteria(s.ronda), 'JUE-05']);
+        s.gritoRonda = s.ronda;
       } else if (m.motivo === MOTIVO.DESCALIFICADO) {
         s.descalificado = true;
         sacudir(ui.botonLoteria);
         sonar('falsa');
         decir('¡Te equivocaste! Quedas fuera de esta ronda; juega la siguiente.');
         anunciar('Falsa lotería: tu carta no estaba llena. Quedas fuera de esta ronda.');
+        hablar(['JUE-03']);
       } else if (m.motivo === MOTIVO.MUY_SEGUIDO) {
         decir('Espera un momento para volver a gritar.');
       } else if (m.motivo === MOTIVO.ESPECTADOR) {
         decir('En esta ronda estás mirando. Juegas en la siguiente.');
+        hablar(['INI-09']);
       } else {
         decir('Esta ronda ya no está en juego.');
       }
@@ -451,11 +469,21 @@ function manejar(m) {
       verificar();
       pintarTodo(false);
       anunciar(`Terminó la ronda. ${textoResultado()}${s.verificacion?.ok ? ' La baraja no se tocó.' : ''}`);
+      hablar([
+        ...lineasDeFin({ lugar: s.lugar, ganadores: m.ganadores, espectador: s.espectador }),
+        ...(s.verificacion?.ok ? ['JUE-08'] : []),
+      ]);
       break;
   }
 }
 
 const AVISO_TODOS_PERDIERON = 'Nadie tenía la carta llena: todos gritaron en falso. Va otra ronda.';
+
+function gritarLoteria() {
+  if (s.gritoRonda === s.ronda) return;
+  s.gritoRonda = s.ronda;
+  hablar([gritoDeLoteria(s.ronda)]);
+}
 
 function alEstado(m) {
   const otraRonda = !s.huella || !igualesBytes(s.huella, m.huella);
@@ -489,7 +517,10 @@ function alEstado(m) {
   }
   if (s.fase === FASE.TERMINADA && s.semilla) verificar();
   pintarTodo(otraRonda);
-  if (otraRonda && s.fase === FASE.ESPERA) anunciar('Nueva ronda. Elige tu carta. Gana quien llene toda su carta.');
+  if (otraRonda && s.fase === FASE.ESPERA) {
+    anunciar('Nueva ronda. Elige tu carta. Gana quien llene toda su carta.');
+    hablar(LINEAS_ESPERA);
+  }
 }
 
 function verificar() {
@@ -619,6 +650,7 @@ function tirarFrijoles() {
   pintarHistorial();
   decir('¡Se tiraron todos los frijoles!');
   anunciar('Se tiraron todos los frijoles.');
+  hablar(['JUE-09']);
 }
 
 function tocar(i) {
@@ -721,6 +753,8 @@ ui.botonLoteria.addEventListener('click', () => {
   ws.send(codificarLoteria(s.ronda, s.marcadas));
   s.esperandoResultado = true;
   actualizarBoton();
+  // Si la sala tarda, el gritón avisa que está revisando; si responde enseguida, no hace falta.
+  setTimeout(() => { if (s.esperandoResultado) hablar(['JUE-02']); }, 400);
   setTimeout(() => {
     if (!s.esperandoResultado) return;
     s.esperandoResultado = false;

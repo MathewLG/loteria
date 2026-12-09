@@ -2,16 +2,17 @@
 // de la música. No toca Web Audio, así se prueba con node:test.
 
 /**
- * @typedef {{ efectos: boolean, musica: boolean, silencio: boolean, volumen: number }} PreferenciasAudio
+ * @typedef {{ efectos: boolean, musica: boolean, voz: boolean, silencio: boolean, volumen: number }} PreferenciasAudio
  */
 
 /**
- * Por defecto suenan los efectos y la música queda apagada: la música es una
+ * Por defecto suenan los efectos y la voz, y la música queda apagada: la música es una
  * decisión del jugador (juega en el trabajo, en el camión, con la familia platicando),
- * mientras que los efectos son retroalimentación corta de lo que acaba de hacer.
+ * mientras que los efectos son retroalimentación corta de lo que acaba de hacer y la voz
+ * del gritón canta las cartas, como en la feria.
  * @type {PreferenciasAudio}
  */
-export const PREFERENCIAS_INICIALES = { efectos: true, musica: false, silencio: false, volumen: 0.8 };
+export const PREFERENCIAS_INICIALES = { efectos: true, musica: false, voz: true, silencio: false, volumen: 0.8 };
 
 export const CLAVE_PREFERENCIAS = 'loteria:audio';
 
@@ -32,6 +33,7 @@ export function leerPreferencias(almacen) {
   if (guardado && typeof guardado === 'object') {
     if (typeof guardado.efectos === 'boolean') p.efectos = guardado.efectos;
     if (typeof guardado.musica === 'boolean') p.musica = guardado.musica;
+    if (typeof guardado.voz === 'boolean') p.voz = guardado.voz;
     if (typeof guardado.silencio === 'boolean') p.silencio = guardado.silencio;
     if (typeof guardado.volumen === 'number' && Number.isFinite(guardado.volumen)) {
       p.volumen = Math.min(1, Math.max(0, guardado.volumen));

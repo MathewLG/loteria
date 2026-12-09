@@ -19,7 +19,8 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] Límites por conexión contra abuso
 - [x] Métricas por ronda y alertas de cuota en Workers Logs ([runbook](docs/runbook.md))
 - [ ] Prueba de carga con 5,000 clientes en Cloudflare: 13.6% de conexiones fallidas por investigar (#66)
-- [ ] Voz del gritón y Turnstile
+- [x] Voz del gritón: Oscar del Toro canta cada carta y su frase ([docs/voz.md](docs/voz.md))
+- [ ] Turnstile
 - [x] Rondas pasadas verificables, guardadas en la propia sala (sin R2)
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
 
@@ -136,6 +137,8 @@ public/            Lo que ve el jugador (estático, sin compilar)
   js/bot.js        Un jugador simulado. Lo usan la sala sin internet y scripts/bots.mjs
   js/velocidades.js  Cuántos simulados y las velocidades del juego sin internet
   js/compartir.js  La imagen para presumir el lugar, dibujada en el teléfono
+  js/voz.js        La voz del gritón; qué dice en cada momento está en js/voz-logica.js
+  voz/             Las líneas grabadas del gritón, en Opus y en MP3
   _headers         Encabezados de seguridad y caché de lo estático
   sw.js            Service worker: guarda el juego para abrirlo sin internet
   fuentes/         Alfa Slab One y Atkinson Hyperlegible, con sus licencias (OFL)
@@ -162,6 +165,7 @@ test/                Pruebas con node:test
 
 - La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio en primera versión para las 54; falta la revisión de diseño y la prueba de parecido (#31, #32).
 - Una ronda completa dura unos 5 minutos y medio (54 cartas a 6 segundos). Para probar más rápido, baja `CARTA_MS`.
-- Una sola sala, sin Turnstile y sin la voz del gritón.
+- Una sola sala, sin Turnstile.
+- El gritón canta los nombres con una sola lectura: faltan las pasadas B (primera carta) y C (última) del guion; mientras, se usa la A (ver [docs/voz.md](docs/voz.md)).
 - Sin R2 (activarlo pide registrar una tarjeta), la sala guarda las últimas 300 rondas, poco más de un día, en su propio almacenamiento (`src/rondas.ts`), y `/verificar` las ofrece. Cada consulta de `/verificar` cuenta como una solicitud a la sala en la cuota diaria. Con el binding `RONDAS` de R2 se guardan todas y se leen sin pasar por la sala.
 - Sin internet se juega solo contra jugadores simulados: varios teléfonos no pueden jugar juntos sin la sala en línea. Para eso, en una misma red Wi-Fi, está `npm run dev:telefono`.

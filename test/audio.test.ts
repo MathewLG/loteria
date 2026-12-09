@@ -14,8 +14,9 @@ function almacenFalso(inicial: Record<string, string> = {}) {
   };
 }
 
-test('sin nada guardado: efectos encendidos y música apagada', () => {
+test('sin nada guardado: voz y efectos encendidos y música apagada', () => {
   assert.deepEqual(leerPreferencias(almacenFalso()), PREFERENCIAS_INICIALES);
+  assert.equal(PREFERENCIAS_INICIALES.voz, true);
   assert.equal(PREFERENCIAS_INICIALES.efectos, true);
   assert.equal(PREFERENCIAS_INICIALES.musica, false);
   assert.deepEqual(leerPreferencias(null), PREFERENCIAS_INICIALES);
@@ -27,6 +28,12 @@ test('un JSON roto o con tipos raros vuelve a los valores iniciales', () => {
   assert.deepEqual(raro, PREFERENCIAS_INICIALES);
 });
 
+test('preferencias guardadas antes de que existiera la voz la dejan encendida', () => {
+  const viejas = { efectos: false, musica: true, silencio: false, volumen: 0.5 };
+  const p = leerPreferencias(almacenFalso({ [CLAVE_PREFERENCIAS]: JSON.stringify(viejas) }));
+  assert.deepEqual(p, { ...viejas, voz: true });
+});
+
 test('el volumen guardado se acota entre 0 y 1', () => {
   assert.equal(leerPreferencias(almacenFalso({ [CLAVE_PREFERENCIAS]: '{"volumen": 7}' })).volumen, 1);
   assert.equal(leerPreferencias(almacenFalso({ [CLAVE_PREFERENCIAS]: '{"volumen": -2}' })).volumen, 0);
@@ -34,7 +41,7 @@ test('el volumen guardado se acota entre 0 y 1', () => {
 
 test('guardar y leer conserva la elección', () => {
   const almacen = almacenFalso();
-  const p = { efectos: false, musica: true, silencio: false, volumen: 0.4 };
+  const p = { efectos: false, musica: true, voz: false, silencio: false, volumen: 0.4 };
   guardarPreferencias(almacen, p);
   assert.deepEqual(leerPreferencias(almacen), p);
 });
@@ -45,9 +52,9 @@ test('guardar sin almacenamiento disponible no truena', () => {
 });
 
 test('solo efectos, solo música, todo silenciado', () => {
-  const soloEfectos = { efectos: true, musica: false, silencio: false, volumen: 0.8 };
-  const soloMusica = { efectos: false, musica: true, silencio: false, volumen: 0.8 };
-  const silenciado = { efectos: true, musica: true, silencio: true, volumen: 0.8 };
+  const soloEfectos = { efectos: true, musica: false, voz: true, silencio: false, volumen: 0.8 };
+  const soloMusica = { efectos: false, musica: true, voz: true, silencio: false, volumen: 0.8 };
+  const silenciado = { efectos: true, musica: true, voz: true, silencio: true, volumen: 0.8 };
   for (const e of EVENTOS) {
     assert.equal(debeSonar(e, soloEfectos), true);
     assert.equal(debeSonar(e, soloMusica), false);
@@ -59,7 +66,7 @@ test('solo efectos, solo música, todo silenciado', () => {
 });
 
 test('la música se pausa con la pestaña oculta y con volumen 0', () => {
-  const p = { efectos: true, musica: true, silencio: false, volumen: 0.8 };
+  const p = { efectos: true, musica: true, voz: true, silencio: false, volumen: 0.8 };
   assert.equal(musicaActiva(p, false), false);
   assert.equal(musicaActiva({ ...p, volumen: 0 }, true), false);
   assert.equal(debeSonar('carta', { ...p, volumen: 0 }), false);

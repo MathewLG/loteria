@@ -16,7 +16,9 @@ const GENERADO = join(PUBLICO, 'generado');
 // Archivos de public/ que no se guardan en el teléfono: el propio service worker
 // (el navegador lo maneja aparte), su lista y las licencias de las fuentes.
 // _headers lo lee Cloudflare y no lo sirve: si entrara en la lista, el service worker no se instalaría.
-const FUERA = [/^sw\.js$/, /^_headers$/, /^generado\/archivos\.js$/, /\.txt$/, /(^|\/)\./];
+// La voz (/voz/) viene en dos formatos y cada teléfono usa uno solo: no se guarda al instalar,
+// sino cuando el juego la pide (voz.js la baja completa la primera vez que suena el gritón).
+const FUERA = [/^sw\.js$/, /^_headers$/, /^generado\/archivos\.js$/, /\.txt$/, /(^|\/)\./, /^voz\//];
 
 /** motor.ts sin tipos. Sus importaciones apuntan a ../public/js/, que desde /generado/ es ../js/. */
 export async function compilarMotor() {
