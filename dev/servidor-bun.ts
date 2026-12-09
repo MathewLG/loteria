@@ -2,7 +2,8 @@
 // Úsalo si no quieres instalar wrangler. La ruta oficial es `npm run dev`.
 
 import { join, normalize } from 'node:path';
-import { Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Origen, type Reanudar, type RegistroRonda } from '../src/motor.ts';
+import { Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Origen, type Reanudar } from '../src/motor.ts';
+import { almacenEnMemoria, guardarEnSala, leerDeSala, pedidoDe, respuestaJson } from '../src/rondas.ts';
 
 type Datos = { token: string; reanudar: Reanudar | undefined; origen: Origen; adjunto: Adjunto | null };
 type Socket = import('bun').ServerWebSocket<Datos>;
@@ -13,9 +14,8 @@ const sockets = new Set<Socket>();
 const almacen = new Map<string, unknown>();
 let temporizador: ReturnType<typeof setTimeout> | undefined;
 let alarmaPendiente = false;
-// Registros de rondas terminadas, en memoria (en producción van a R2).
-const rondas = new Map<string, string>();
-const recientes: { clave: string; ronda: number; fecha: string; ganadores: number }[] = [];
+// Registros de rondas terminadas, en memoria, con el mismo código que la sala sin R2.
+const registro = almacenEnMemoria();
 
 const conexionDe = (ws: Socket): Conexion => ({
   enviar: (datos) => { ws.send(datos); },
@@ -48,14 +48,7 @@ const motor = new Motor(
     },
     ahora: () => Date.now(),
     aleatorio: (n) => crypto.getRandomValues(new Uint8Array(n)),
-    guardarRonda: async (r: RegistroRonda) => {
-      const clave = `${new Date(r.fin).toISOString().slice(0, 10)}/${r.ronda}-${r.huella.slice(0, 8)}`;
-      const cuerpo = JSON.stringify({ ...r, clave });
-      rondas.set(clave, cuerpo);
-      rondas.set('ultima', cuerpo);
-      recientes.unshift({ clave, ronda: r.ronda, fecha: new Date(r.fin).toISOString(), ganadores: r.ganadores });
-      recientes.length = Math.min(recientes.length, 20);
-    },
+    guardarRonda: (r) => guardarEnSala(registro, r),
   },
   {
     esperaMs: Number(process.env.ESPERA_MS ?? 10000),
@@ -87,12 +80,8 @@ Bun.serve<Datos, never>({
       return new Response('Se esperaba una conexión WebSocket', { status: 426 });
     }
     if (url.pathname.startsWith('/api/rondas/')) {
-      const resto = decodeURIComponent(url.pathname.slice('/api/rondas/'.length));
-      const cuerpo = resto === 'recientes' ? JSON.stringify(recientes) : rondas.get(resto);
-      return new Response(cuerpo ?? JSON.stringify({ error: 'No encontrado' }), {
-        status: cuerpo ? 200 : 404,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const pedido = pedidoDe(url);
+      return pedido ? leerDeSala(registro, pedido) : respuestaJson(null, 404);
     }
     const ruta = normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
     if (ruta.includes('..')) return new Response('No encontrado', { status: 404 });

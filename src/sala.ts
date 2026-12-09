@@ -2,7 +2,8 @@
 // mientras nadie manda nada, el objeto puede dormir sin cerrar las conexiones.
 
 import { DurableObject } from 'cloudflare:workers';
-import { CIERRE_ABUSO, Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config, type RegistroRonda } from './motor.ts';
+import { CIERRE_ABUSO, Motor, TOKEN_VALIDO, origenDe, reanudarDeUrl, type Adjunto, type Conexion, type Config } from './motor.ts';
+import { guardarEnR2, guardarEnSala, leerDeSala, pedidoDe, respuestaJson } from './rondas.ts';
 
 export interface Env {
   SALA: DurableObjectNamespace<Sala>;
@@ -50,11 +51,6 @@ function conexionDe(ws: WebSocket): Conexion {
   };
 }
 
-/** Clave en R2 de una ronda: rondas/AAAA-MM-DD/{ronda}-{huella8}.json */
-export function claveRonda(r: RegistroRonda): string {
-  return `rondas/${new Date(r.fin).toISOString().slice(0, 10)}/${r.ronda}-${r.huella.slice(0, 8)}.json`;
-}
-
 export class Sala extends DurableObject<Env> {
   private motor: Motor;
 
@@ -76,20 +72,10 @@ export class Sala extends DurableObject<Env> {
         },
         ahora: () => Date.now(),
         aleatorio: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        // Con R2 el registro va ahí; sin R2, al almacenamiento de la propia sala (src/rondas.ts).
         guardarRonda: rondas
-          ? async (registro) => {
-            const clave = claveRonda(registro);
-            const cuerpo = JSON.stringify({ ...registro, clave: clave.slice('rondas/'.length, -'.json'.length) });
-            const opciones = { httpMetadata: { contentType: 'application/json' } };
-            await rondas.put(clave, cuerpo, opciones);
-            await rondas.put('rondas/ultima.json', cuerpo, opciones);
-            // Índice de las 20 rondas más recientes, para el selector de verificar.html.
-            const previo = await rondas.get('rondas/recientes.json');
-            const lista: unknown[] = previo ? await previo.json() : [];
-            const entrada = { clave: clave.slice('rondas/'.length, -'.json'.length), ronda: registro.ronda, fecha: new Date(registro.fin).toISOString(), ganadores: registro.ganadores };
-            await rondas.put('rondas/recientes.json', JSON.stringify([entrada, ...lista].slice(0, 20)), opciones);
-          }
-          : undefined,
+          ? (registro) => guardarEnR2(rondas, registro)
+          : (registro) => guardarEnSala(almacen, registro),
       },
       config(env),
     );
@@ -97,6 +83,11 @@ export class Sala extends DurableObject<Env> {
 
   async fetch(peticion: Request): Promise<Response> {
     const url = new URL(peticion.url);
+    // Sin R2, el Worker manda aquí las consultas de rondas pasadas. No cuentan como entrada a la sala.
+    if (url.pathname.startsWith('/api/rondas/')) {
+      const pedido = pedidoDe(url);
+      return pedido ? leerDeSala(this.ctx.storage, pedido) : respuestaJson(null, 404);
+    }
     const token = url.searchParams.get('t') ?? '';
     if (!TOKEN_VALIDO.test(token)) return new Response('Token inválido', { status: 400 });
 

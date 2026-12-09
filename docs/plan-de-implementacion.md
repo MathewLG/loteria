@@ -195,7 +195,7 @@ Criterios de aceptación:
 - Una página pública recibe el número de ronda y repite la verificación en el navegador.
 
 Tareas:
-- [x] T-10.1 Escribir el registro de la ronda en R2 al terminar (M). En producción R2 está apagado porque activarlo pide registrar una tarjeta: la página de verificación lo explica
+- [x] T-10.1 Escribir el registro de la ronda al terminar (M). En R2 si está el binding; sin R2 (pide registrar una tarjeta), las últimas 300 rondas van al almacenamiento de la sala
 - [x] T-10.2 Página de verificación (M)
 
 ### HU-11 · Instalable y rápida · RF-14, RNF-07, RNF-08

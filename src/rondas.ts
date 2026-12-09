@@ -45,7 +45,12 @@ export function respuestaJson(cuerpo: string | null, status = 200): Response {
 
 /** Lo que va después de /api/rondas/: 'ultima', 'recientes', una clave válida o null. */
 export function pedidoDe(url: URL): string | null {
-  const resto = decodeURIComponent(url.pathname.slice('/api/rondas/'.length));
+  let resto: string;
+  try {
+    resto = decodeURIComponent(url.pathname.slice('/api/rondas/'.length));
+  } catch {
+    return null; // un % mal formado
+  }
   return resto === 'ultima' || resto === 'recientes' || CLAVE_RONDA.test(resto) ? resto : null;
 }
 
@@ -75,6 +80,17 @@ export interface AlmacenSala {
   get<V>(clave: string): Promise<V | undefined>;
   put(entradas: Record<string, unknown>): Promise<void>;
   delete(claves: string[]): Promise<number>;
+}
+
+/** Un AlmacenSala en memoria: para el servidor con Bun y las pruebas. */
+export function almacenEnMemoria(): AlmacenSala & { filas: Map<string, unknown> } {
+  const filas = new Map<string, unknown>();
+  return {
+    filas,
+    get: async <V>(clave: string) => structuredClone(filas.get(clave)) as V | undefined,
+    put: async (entradas) => { for (const [k, v] of Object.entries(entradas)) filas.set(k, structuredClone(v)); },
+    delete: async (claves) => { let n = 0; for (const k of claves) if (filas.delete(k)) n += 1; return n; },
+  };
 }
 
 const CLAVE_INDICE = 'rondas:indice';

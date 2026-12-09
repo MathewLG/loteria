@@ -19,7 +19,7 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] Límites por conexión contra abuso
 - [ ] Prueba de carga con 5,000 clientes en Cloudflare: 13.6% de conexiones fallidas por investigar (#66)
 - [ ] Voz del gritón y Turnstile
-- [ ] Registro de rondas pasadas en R2 (pide registrar tarjeta en Cloudflare)
+- [x] Rondas pasadas verificables, guardadas en la propia sala (sin R2)
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
 
 ## Cómo se juega
@@ -156,5 +156,5 @@ test/                Pruebas con node:test
 - La baraja usa los 54 nombres y el orden de la lotería tradicional, con arte propio en primera versión para las 54; falta la revisión de diseño y la prueba de parecido (#31, #32).
 - Una ronda completa dura unos 5 minutos y medio (54 cartas a 6 segundos). Para probar más rápido, baja `CARTA_MS`.
 - Una sola sala, sin Turnstile y sin la voz del gritón.
-- El registro de rondas pasadas en R2 está apagado (activarlo pide registrar una tarjeta). La comprobación de la baraja al final de cada ronda sí funciona; la página `/verificar` explica que el historial no está activado.
+- Sin R2 (activarlo pide registrar una tarjeta), la sala guarda las últimas 300 rondas, poco más de un día, en su propio almacenamiento (`src/rondas.ts`), y `/verificar` las ofrece. Cada consulta de `/verificar` cuenta como una solicitud a la sala en la cuota diaria. Con el binding `RONDAS` de R2 se guardan todas y se leen sin pasar por la sala.
 - Sin internet se juega solo contra jugadores simulados: varios teléfonos no pueden jugar juntos sin la sala en línea. Para eso, en una misma red Wi-Fi, está `npm run dev:telefono`.
