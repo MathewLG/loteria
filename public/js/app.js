@@ -18,6 +18,7 @@ import './instalar.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
 import { duracionAproximada, msHastaSiguienteRonda, textoBoton } from './estado-ui.js';
 import { NUMERO_BOTS, VELOCIDADES, velocidadValida } from './velocidades.js';
+import { CREDITO_DOBLAJE } from './creditos.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -62,6 +63,7 @@ const ui = {
   fin: $('panel-fin'),
   finTitulo: $('fin-titulo'),
   finResultado: $('fin-resultado'),
+  finCredito: $('fin-credito'),
   finVerificacion: $('fin-verificacion'),
   finGanadores: $('fin-ganadores'),
   finSiguiente: $('fin-siguiente'),
@@ -1041,6 +1043,9 @@ function pintarFin() {
   if (!foco || foco === document.body || ui.pie.contains(foco)) ui.finTitulo.focus({ preventScroll: true });
   pintarVolver();
   ui.finResultado.textContent = textoResultado();
+  // Al ganar, el crédito de la voz que cantó la ronda.
+  ui.finCredito.hidden = !(s.lugar > 0);
+  ui.finCredito.textContent = s.lugar > 0 ? CREDITO_DOBLAJE : '';
   // Solo en la sala: contra los simulados del teléfono no hay lugar que presumir.
   ui.compartir.hidden = !(s.lugar > 0 && !salaLocal);
   const ganadores = s.ganadoresFin?.ronda === s.ronda ? s.ganadoresFin : null;

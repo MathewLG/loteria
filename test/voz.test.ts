@@ -130,3 +130,10 @@ test('la voz respeta silencio, volumen y su propio interruptor', () => {
   assert.equal(debeHablar({ ...PREFERENCIAS_INICIALES, silencio: true }), false);
   assert.equal(debeHablar({ ...PREFERENCIAS_INICIALES, volumen: 0 }), false);
 });
+
+test('el menú de sonido da el crédito del doblaje con el mismo texto que el resto del juego', async () => {
+  const { CREDITO_DOBLAJE } = await import('../public/js/creditos.js');
+  const html = readFileSync(PUBLICO + '/index.html', 'utf8');
+  assert.ok(html.includes(`id="audio-voz-ayuda">${CREDITO_DOBLAJE}<`), 'el texto del menú cambió sin cambiar creditos.js');
+  assert.match(CREDITO_DOBLAJE, /Óscar del Toro/);
+});

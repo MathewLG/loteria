@@ -226,7 +226,7 @@ Criterios de aceptación:
 - Un botón silencia o activa el audio; el juego completo funciona solo con audio o solo con imagen.
 
 Tareas:
-- [ ] T-12.1 Grabar o producir los 54 audios con voz propia y licencia clara (L). Grabados por Oscar del Toro: 126 líneas del guion (docs/voz.md). Faltan las pasadas B y C de los nombres y dejar por escrito la cesión de derechos de la grabación
+- [ ] T-12.1 Grabar o producir los 54 audios con voz propia y licencia clara (L). Grabados por Óscar del Toro: 126 líneas del guion (docs/voz.md). Faltan las pasadas B y C de los nombres y dejar por escrito la cesión de derechos de la grabación
 - [x] T-12.2 Reproducción con Web Audio sincronizada a la carta (M)
 - [x] T-12.3 Control de silencio recordado en el dispositivo (S). Interruptor «Voz del gritón» en el menú de sonido
 

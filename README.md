@@ -19,7 +19,7 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] Límites por conexión contra abuso
 - [x] Métricas por ronda y alertas de cuota en Workers Logs ([runbook](docs/runbook.md))
 - [ ] Prueba de carga con 5,000 clientes en Cloudflare: 13.6% de conexiones fallidas por investigar (#66)
-- [x] Voz del gritón: Oscar del Toro canta cada carta y su frase ([docs/voz.md](docs/voz.md))
+- [x] Voz del gritón: Óscar del Toro canta cada carta y su frase ([docs/voz.md](docs/voz.md))
 - [ ] Turnstile
 - [x] Rondas pasadas verificables, guardadas en la propia sala (sin R2)
 - [ ] Revisión legal (marcas en el IMPI) y lanzamiento
