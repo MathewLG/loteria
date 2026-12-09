@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { LINEAS } from '../public/js/voz-lineas.js';
 import {
-  ENTRADA_S, LINEAS_ESPERA, archivoDe, debeHablar, duracion, existe, fraseDe, gritoDeLoteria,
-  lineaDeEleccion, lineasDeCarta, lineasDeFin, nombreDe,
+  ENTRADA_S, HOLGURA_S, LINEAS_ESPERA, archivoDe, debeHablar, duracion, existe, fraseDe, gritoDeLoteria,
+  lineaDeEleccion, lineasDeCarta, lineasDeFin, msDeCarta, nombreDe,
 } from '../public/js/voz-logica.js';
 import { GRITOS, indiceGrito, gritoPara } from '../public/js/versos.js';
 import { NOMBRES } from '../public/js/cartas.js';
@@ -67,10 +67,10 @@ test('el gritón canta la frase que toca en la ronda', () => {
   }
 });
 
-const carta = (indice: number, msSiguiente = 6000, c = 2, ronda = 4) =>
-  lineasDeCarta({ carta: c, indice, catalogo: 54, ronda, indiceGrito: 0, msSiguiente });
+const carta = (indice: number, ritmoMs = 6000, c = 2, ronda = 4) =>
+  lineasDeCarta({ carta: c, indice, catalogo: 54, ronda, indiceGrito: 0, ritmoMs });
 
-test('a velocidad normal canta nombre y frase; en medio de la ronda usa la lectura A', () => {
+test('a ritmo de sala canta nombre y frase; en medio de la ronda usa la lectura A', () => {
   assert.deepEqual(carta(10), ['CAR-02-A', 'FRA-02-1']);
 });
 
@@ -83,27 +83,49 @@ test('la última carta se anuncia', () => {
   assert.deepEqual(carta(54, 6000, 5).slice(0, 2), ['JUE-01', nombreDe(5, 'C')]);
 });
 
-test('si no alcanza el tiempo se queda solo el nombre de la carta', () => {
+test('a ritmo rápido canta el nombre sin la frase, pero nunca quita la fórmula ni el aviso', () => {
   assert.deepEqual(carta(10, 2000), ['CAR-02-A']);
-  assert.deepEqual(carta(1, 1500, 5), [nombreDe(5, 'B')]);
-  assert.deepEqual(carta(54, 1500, 5), [nombreDe(5, 'C')]);
+  assert.deepEqual(carta(1, 2000, 5), ['INI-01', nombreDe(5, 'B')]);
+  assert.deepEqual(carta(54, 4000, 5), ['JUE-01', nombreDe(5, 'C')]);
 });
 
-test('lo que canta cabe antes de la siguiente carta, a cualquier velocidad que lo permita', () => {
-  for (const ms of [2000, 3000, 4000, 6000, 8000]) {
+const RITMOS = [2000, 4000, 6000];
+const todas = (f: (c: { carta: number, indice: number, catalogo: number, ronda: number, indiceGrito: number, ritmoMs: number }) => void) => {
+  const huella = new Uint8Array([7, 81, 200, 13]);
+  for (const ritmoMs of RITMOS) {
     for (let c = 1; c <= 54; c++) {
-      for (const indice of [1, 10, 54]) {
-        const ids = lineasDeCarta({ carta: c, indice, catalogo: 54, ronda: 1, indiceGrito: indiceGrito(c, null), msSiguiente: ms });
-        assert.ok(ids.length >= 1);
-        // El nombre de la carta va siempre; lo demás solo si cabe.
-        if (ids.length > 1) assert.ok(ENTRADA_S + duracion(ids) < ms / 1000, `${c}/${indice}/${ms}: ${ids}`);
+      for (const indice of [1, 2, 30, 54]) {
+        for (const ronda of [1, 2]) f({ carta: c, indice, catalogo: 54, ronda, indiceGrito: indiceGrito(c, huella), ritmoMs });
       }
     }
   }
+};
+
+test('ninguna carta corta al gritón: dura lo que su canto más la holgura, o el ritmo si es mayor', () => {
+  todas((c) => {
+    const ms = msDeCarta(c);
+    assert.ok(ms >= c.ritmoMs);
+    assert.ok(ms / 1000 >= ENTRADA_S + duracion(lineasDeCarta(c)) + HOLGURA_S - 1e-9, JSON.stringify(c));
+  });
+});
+
+test('la frase larga del Violoncello alarga su carta en vez de omitirse', () => {
+  const c = { carta: 18, indice: 20, catalogo: 54, ronda: 1, indiceGrito: 0, ritmoMs: 6000 };
+  assert.deepEqual(lineasDeCarta(c), ['CAR-18-A', 'FRA-18-1']);
+  assert.ok(msDeCarta(c) > 6000);
+});
+
+test('con el tiempo que manda la sala, el teléfono canta lo mismo que la sala calculó', () => {
+  // La sala manda msDeCarta redondeado a 200 ms; el teléfono lo usa como ritmo.
+  todas((c) => {
+    if (c.indice === c.catalogo) return;
+    const enviado = Math.ceil(msDeCarta(c) / 200) * 200;
+    assert.deepEqual(lineasDeCarta({ ...c, ritmoMs: enviado }), lineasDeCarta(c), JSON.stringify(c));
+  });
 });
 
 test('una carta sin frase canta solo su nombre', () => {
-  assert.deepEqual(lineasDeCarta({ carta: 26, indice: 10, catalogo: 54, ronda: 1, indiceGrito: -1, msSiguiente: 6000 }), ['CAR-26-A']);
+  assert.deepEqual(lineasDeCarta({ carta: 26, indice: 10, catalogo: 54, ronda: 1, indiceGrito: -1, ritmoMs: 6000 }), ['CAR-26-A']);
 });
 
 test('al terminar la ronda dice cómo le fue al jugador', () => {

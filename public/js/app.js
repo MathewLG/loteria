@@ -100,6 +100,8 @@ const s = {
   semilla: null,
   marcadas: 0,
   lugar: 0,
+  /** Tiempo entre cartas que manda la sala (ya alargado por la voz). Decide si se canta la frase. */
+  ritmoMs: 6000,
   /** La ronda en la que el gritón ya gritó «¡Lotería!», para no repetirlo. */
   gritoRonda: -1,
   jugadores: 0,
@@ -407,9 +409,13 @@ function manejar(m) {
       anunciar(`Salió ${NOMBRES[m.carta - 1]}. ${gritoPara(m.carta, s.huella) ?? ''}`);
       agacharMusica();
       sonar('carta');
+      // El ritmo de la sala decide si va la frase: la sala alarga la carta lo que haga falta,
+      // así que un tiempo de 6 s o más solo se da a ritmo de sala en línea. Después de la última
+      // carta el tiempo es la gracia, no el ritmo: se usa el de las cartas anteriores.
+      if (m.indice < s.catalogo && m.msSiguiente) s.ritmoMs = m.msSiguiente;
       cantar(lineasDeCarta({
         carta: m.carta, indice: m.indice, catalogo: s.catalogo, ronda: s.ronda,
-        indiceGrito: indiceGrito(m.carta, s.huella), msSiguiente: m.msSiguiente || s.msEntreCartas,
+        indiceGrito: indiceGrito(m.carta, s.huella), ritmoMs: s.ritmoMs,
       }));
       pintarCantor(true);
       pintarInerte();
@@ -1140,7 +1146,7 @@ bienvenida(() => {
     const carta = s.cantadas[s.cantadas.length - 1];
     cantar(lineasDeCarta({
       carta, indice: s.cantadas.length, catalogo: s.catalogo, ronda: s.ronda,
-      indiceGrito: indiceGrito(carta, s.huella), msSiguiente: Math.max(0, s.limite - Date.now()),
+      indiceGrito: indiceGrito(carta, s.huella), ritmoMs: s.ritmoMs,
     }));
   } else if (s.fase === FASE.ESPERA) {
     hablar(LINEAS_ESPERA);

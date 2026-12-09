@@ -25,7 +25,7 @@ Las tomas no elegidas se conservan fuera del repositorio, con el guion, por si a
 | Elige carta | `INI-07` (la de siempre) o `INI-08` (cambió) |
 | Entra con la ronda empezada | `INI-09` |
 | Primera carta | `INI-01` o `INI-02` (se alternan por ronda) + nombre `-B` |
-| Carta en medio de la ronda | nombre `-A` + la frase que se ve en pantalla, si cabe |
+| Carta en medio de la ronda | nombre `-A` + la frase que se ve en pantalla |
 | Última carta | `JUE-01` + nombre `-C` |
 | Presiona ¡Lotería! y la sala tarda | `JUE-02` |
 | Falsa lotería | `JUE-03` |
@@ -34,12 +34,16 @@ Las tomas no elegidas se conservan fuera del repositorio, con el guion, por si a
 | Termina la ronda | `JUE-04` + `JUE-05`, `JUE-06` o `JUE-07`, y `JUE-08` si la baraja se verificó |
 | Tira todos los frijoles | `JUE-09` |
 
-La frase de la carta solo se canta si cabe antes de la siguiente carta. A velocidad tranquila (6 s) casi siempre cabe; a velocidad rápida (2 s) se canta solo el nombre. `INI-06` (Pura llena) está grabada pero el juego no la usa.
+**El gritón nunca se corta.** La sala alarga cada carta lo que dure su canto (`msDeCarta` en `voz-logica.js`): la campanita, las líneas, sus pausas y 0.9 s de holgura para la red y para bajar el audio. El ritmo de la sala (6 s) es el mínimo, no el máximo. La sala y el teléfono calculan las mismas líneas: la frase se canta a ritmo de sala (6 s o más) y se omite en las velocidades normal y rápida sin internet, que cantan solo el nombre. En una ronda en línea se alarga cerca del 12 % de las cartas, la que más hasta 8.6 s, y la ronda dura casi lo mismo que antes (unos 332 s contra 328 s).
+
+Además, en el teléfono una línea nueva se agenda al terminar la anterior en lugar de cortarla. Si un aviso (por ejemplo «¡Lotería!») tendría que esperar más de 2 s, se omite porque ya llegaría tarde; el canto de una carta nunca se omite.
+
+`INI-06` (Pura llena) está grabada pero el juego no la usa.
 
 ## Pendientes
 
 - **Pasadas B y C de los nombres.** El guion pide tres lecturas de cada nombre: A en medio de la ronda, B como primera carta y C como última. La sesión trae una sola pasada, así que por ahora las tres usan la A. Cuando lleguen, basta con agregar `CAR-NN-B` y `CAR-NN-C` a `public/voz/` y a `voz-lineas.js`: el juego las toma solas.
-- **FRA-18-1** (El Violoncello) dura 4.4 s; el máximo del guion es 4 s. Solo se canta cuando cabe.
+- **FRA-18-1** (El Violoncello) dura 4.4 s; el máximo del guion es 4 s. Se canta completa: su carta se alarga.
 - **Cesión de derechos** de la grabación por escrito, para la revisión legal.
 
 ## Cambiar una toma
