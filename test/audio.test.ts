@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CLAVE_PREFERENCIAS, DURACION_COMPAS_S, EVENTOS, PREFERENCIAS_INICIALES, compasesPendientes,
-  debeSonar, ganancia, guardarPreferencias, leerPreferencias, musicaActiva, notasDelCompas,
+  debeSonar, ganancia, guardarPreferencias, leerPreferencias, musicaActiva, notasDelCompas, tipoDeSesion,
 } from '../public/js/audio-logica.js';
 
 /** Almacén en memoria con la misma forma que localStorage. */
@@ -116,4 +116,15 @@ test('el lookahead pide justo los compases que caen antes del límite', () => {
   const l = compasesPendientes(5, 1, 1 + DURACION_COMPAS_S * 2 + 0.01);
   assert.deepEqual(l.map((x) => x.compas), [5, 6, 7]);
   assert.ok(Math.abs(l[2].inicio - (1 + 2 * DURACION_COMPAS_S)) < 1e-9);
+});
+
+test('con algo que sonar pide la sesión que suena con el iPhone en silencio', () => {
+  assert.equal(tipoDeSesion(PREFERENCIAS_INICIALES), 'playback');
+  assert.equal(tipoDeSesion({ ...PREFERENCIAS_INICIALES, efectos: false, voz: false, musica: true }), 'playback');
+});
+
+test('con el juego callado deja que siga la música de otras apps', () => {
+  assert.equal(tipoDeSesion({ ...PREFERENCIAS_INICIALES, silencio: true }), 'auto');
+  assert.equal(tipoDeSesion({ ...PREFERENCIAS_INICIALES, volumen: 0 }), 'auto');
+  assert.equal(tipoDeSesion({ ...PREFERENCIAS_INICIALES, efectos: false, musica: false, voz: false }), 'auto');
 });

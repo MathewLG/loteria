@@ -76,6 +76,20 @@ export function musicaActiva(p, visible) {
 }
 
 /**
+ * El tipo de sesión de audio que se le pide al navegador (Audio Session API, solo Safari).
+ * Por defecto Safari usa "ambient", que obedece el interruptor de silencio del iPhone:
+ * con él puesto, el juego no se oye. "playback" suena aunque esté en silencio, pero pausa
+ * la música de otras apps. Por eso se pide solo mientras el juego tiene algo que sonar; con
+ * todo apagado vuelve a "auto" y la música del jugador sigue.
+ * @param {PreferenciasAudio} p
+ * @returns {'playback' | 'auto'}
+ */
+export function tipoDeSesion(p) {
+  const algo = p.efectos || p.musica || p.voz;
+  return algo && !p.silencio && p.volumen > 0 ? 'playback' : 'auto';
+}
+
+/**
  * Ganancia real de cada bus a partir del volumen general (curva más natural al oído).
  * @param {number} volumen
  */
