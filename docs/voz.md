@@ -1,6 +1,6 @@
 # Voz del gritón
 
-El gritón canta cada carta con la voz de Oscar del Toro. Las líneas salen del *Guion de grabación de voz* v1.0 (22 de noviembre de 2026): 126 líneas en 5 bloques. Cada línea tiene un identificador que no cambia (`CAR-07-A`, `FRA-30-1`, `JUE-04`), y ese identificador es el nombre de su archivo.
+El gritón canta cada carta con la voz de Óscar del Toro. Las líneas salen del *Guion de grabación de voz* v1.0 (22 de noviembre de 2026): 126 líneas en 5 bloques. Cada línea tiene un identificador que no cambia (`CAR-07-A`, `FRA-30-1`, `JUE-04`), y ese identificador es el nombre de su archivo.
 
 ## Archivos
 

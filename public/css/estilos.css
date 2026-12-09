@@ -450,6 +450,7 @@ a:hover { color: var(--tinta); }
 .fin p { margin: 0; line-height: 1.35; }
 .fin-resultado { font-size: 16px; }
 .fin-siguiente { color: var(--tinta-suave); font-size: 15px; }
+.fin-credito { color: var(--tinta-suave); font-size: 14px; }
 /* Aviso para agregar el juego a la pantalla de inicio: al pie de la hoja de fin. */
 .compartir { display: flex; }
 .compartir .boton-principal { flex: 1; justify-content: center; text-align: center; }

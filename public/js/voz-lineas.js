@@ -1,4 +1,4 @@
-// Líneas grabadas por Oscar del Toro para el gritón (guion de voz v1.0, 22 de noviembre de 2026).
+// Líneas grabadas por Óscar del Toro para el gritón (guion de voz v1.0, 22 de noviembre de 2026).
 // Cada clave es el identificador del guion y el nombre de su archivo en /voz/ (.opus y .mp3).
 // `s` es la duración del archivo en segundos: el juego la usa para decidir si alcanza el tiempo
 // para cantar también la frase antes de la siguiente carta. Ver docs/voz.md.

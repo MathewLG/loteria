@@ -5,6 +5,7 @@
 import { NOMBRES, svgCarta } from './cartas.js';
 import { archivoCompartir, mensajeCompartir, textoLugar } from './compartir-logica.js';
 import { TINTA, TINTAS } from './grabado.js';
+import { CREDITO_DOBLAJE } from './creditos.js';
 
 const ANCHO = 1080;
 // 9:16, el formato de los estados de WhatsApp e historias: cabe la carta entera a buen tamaño.
@@ -142,6 +143,9 @@ export async function dibujarImagen(datos) {
   ctx.fillStyle = TINTA_SUAVE;
   ctx.font = `36px ${cuerpo}`;
   ctx.fillText(datos.sitio, ANCHO / 2, pie + 122);
+  // El crédito de la voz, discreto, dentro del marco fino.
+  ctx.font = `30px ${cuerpo}`;
+  ctx.fillText(CREDITO_DOBLAJE, ANCHO / 2, pie + 168);
 
   return new Promise((resolver, rechazar) => {
     lienzo.toBlob((b) => (b ? resolver(b) : rechazar(new Error('png'))), 'image/png');
