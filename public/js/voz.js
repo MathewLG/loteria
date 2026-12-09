@@ -72,9 +72,17 @@ function buffer(ctx, f, id) {
   return b;
 }
 
-/** Calla lo que esté diciendo el gritón. */
+/** Hasta cuándo (reloj del audio) tiene algo agendado el gritón. */
+let fin = 0;
+/** Las líneas se agendan en orden de llegada, aunque una se decodifique antes que otra. */
+let cadena = Promise.resolve();
+/** Un aviso que tendría que esperar más que esto ya llegaría tarde: se omite. */
+const ESPERA_MAX_S = 2;
+
+/** Calla lo que esté diciendo el gritón (al apagar la voz o silenciar todo). */
 export function callar() {
   turno += 1;
+  fin = 0;
   for (const s of sonando) {
     try { s.stop(); } catch { /* ya había terminado */ }
   }
@@ -82,36 +90,50 @@ export function callar() {
 }
 
 /**
- * Dice varias líneas seguidas. Una carta nueva interrumpe lo anterior; los demás avisos
- * también, porque cada uno describe lo que acaba de pasar y el anterior ya no importa.
+ * Dice varias líneas seguidas, después de lo que el gritón ya esté diciendo: nunca lo corta.
+ * La sala alarga cada carta lo que haga falta para que su canto quepa (msDeCarta), así que
+ * una carta nueva solo espera unos instantes si la anterior empezó tarde.
  * @param {string[]} ids
- * @param {{ entrada?: number }} [op]  segundos de espera antes de empezar
+ * @param {{ entrada?: number, carta?: boolean }} [op]
+ *   entrada: segundos de espera antes de empezar; carta: es el canto de una carta, que
+ *   nunca se omite (los demás avisos sí, si llegarían tarde)
  */
-export async function decir(ids, op = {}) {
-  callar();
+export function decir(ids, op = {}) {
   const lista = ids.filter(existe);
-  if (!lista.length || !debeHablar(preferencias())) return;
+  if (!lista.length || !debeHablar(preferencias())) return cadena;
   const bus = busDeVoz();
-  if (!bus) return;
+  if (!bus) return cadena;
   const ctx = bus.context;
   const mio = turno;
-  const f = await elegirFormato(ctx);
-  if (!f || mio !== turno) return;
-  precargar(f);
-  const listos = await Promise.all(lista.map((id) => buffer(ctx, f, id)));
-  if (mio !== turno || !debeHablar(preferencias())) return;
-  let t = ctx.currentTime + (op.entrada ?? 0.05);
-  for (const b of listos) {
-    if (!b) continue;
-    const fuente = ctx.createBufferSource();
-    fuente.buffer = b;
-    fuente.connect(bus);
-    fuente.start(t);
-    sonando.push(fuente);
-    t += b.duration + PAUSA_S;
-  }
-  // La música baja mientras habla el gritón, para que se le entienda.
-  agacharMusica(t - ctx.currentTime);
+  // Se baja y decodifica de inmediato; solo el agendado espera su turno.
+  const preparar = (async () => {
+    const f = await elegirFormato(ctx);
+    if (!f) return [];
+    precargar(f);
+    return Promise.all(lista.map((id) => buffer(ctx, f, id)));
+  })();
+  const agendar = async () => {
+    const listos = await preparar;
+    if (mio !== turno || !debeHablar(preferencias())) return;
+    const ahora = ctx.currentTime;
+    if (!op.carta && fin - ahora > ESPERA_MAX_S) return;
+    let t = Math.max(ahora + (op.entrada ?? 0.05), fin + PAUSA_S);
+    for (const b of listos) {
+      if (!b) continue;
+      const fuente = ctx.createBufferSource();
+      fuente.buffer = b;
+      fuente.connect(bus);
+      fuente.onended = () => { sonando = sonando.filter((x) => x !== fuente); };
+      fuente.start(t);
+      sonando.push(fuente);
+      t += b.duration + PAUSA_S;
+    }
+    fin = t - PAUSA_S;
+    // La música baja mientras habla el gritón, para que se le entienda.
+    agacharMusica(fin - ahora);
+  };
+  cadena = cadena.then(agendar, agendar);
+  return cadena;
 }
 
 /**
@@ -119,7 +141,7 @@ export async function decir(ids, op = {}) {
  * @param {string[]} ids
  */
 export function cantar(ids) {
-  return decir(ids, { entrada: ENTRADA_S });
+  return decir(ids, { entrada: ENTRADA_S, carta: true });
 }
 
 alCambiar((p) => {

@@ -170,7 +170,7 @@ test('después de la última carta hay tiempo de gracia para gritar', async () =
     leerPrefijo: async () => new Map(),
     ahora: () => 0,
     aleatorio: (n) => new Uint8Array(n).fill(3),
-  }, { esperaMs: 1000, cartaMs: 1000, finMs: 1000, catalogo: 16, graciaMs: 9000 });
+  }, { esperaMs: 1000, cartaMs: 1000, finMs: 1000, catalogo: 16, graciaMs: 9000, alargarPorVoz: false });
   await motor.conectar(conexion, TOKEN_A);
   for (let i = 0; i < 16; i++) await motor.alarma();
   const cartas = conexion.recibidos.filter((m) => m.tipo === T.CARTA);
@@ -182,6 +182,40 @@ test('después de la última carta hay tiempo de gracia para gritar', async () =
   const tabla = conexion.ultimo(T.ESTADO).tabla;
   await motor.mensaje(conexion, codificarLoteria(ronda, mascaraCantadas(tabla, cartas.map((c) => c.carta))));
   assert.equal(conexion.ultimo(T.RESULTADO).ok, true, 'todavía se puede ganar durante la gracia');
+});
+
+test('cada carta dura lo que el gritón tarda en cantarla, nunca menos que el ritmo', async () => {
+  const { msDeCarta } = await import('../public/js/voz-logica.js');
+  const { indiceGrito } = await import('../public/js/versos.js');
+  const programadas: number[] = [];
+  const almacen = new Map<string, unknown>();
+  let alarma = false;
+  const conexion = new ConexionFalsa();
+  const motor = new Motor({
+    conexiones: () => [conexion],
+    programarAlarma: async (ms) => { programadas.push(ms); alarma = true; },
+    hayAlarma: async () => alarma,
+    leer: async (k) => structuredClone(almacen.get(k)) as any,
+    escribir: async (k, v) => { almacen.set(k, structuredClone(v)); },
+    borrarPrefijo: async () => {},
+    leerPrefijo: async () => new Map(),
+    ahora: () => 0,
+    aleatorio: (n) => new Uint8Array(n).fill(5),
+  }, { esperaMs: 1000, cartaMs: 6000, finMs: 1000, catalogo: 54, graciaMs: 10000 });
+  await motor.conectar(conexion, TOKEN_A);
+  for (let i = 0; i < 54; i++) await motor.alarma();
+  const huella = conexion.ultimo(T.ESTADO).huella;
+  const cartas = conexion.recibidos.filter((m) => m.tipo === T.CARTA);
+  assert.equal(cartas.length, 54);
+  let alargadas = 0;
+  for (const c of cartas) {
+    const esperado = msDeCarta({ carta: c.carta, indice: c.indice, catalogo: 54, ronda: c.ronda, indiceGrito: indiceGrito(c.carta, huella), ritmoMs: 6000 });
+    const minimo = c.indice === 54 ? Math.max(10000, esperado) : esperado;
+    assert.ok(c.msSiguiente >= minimo && c.msSiguiente < minimo + 200, `${c.indice}: ${c.msSiguiente} para ${minimo}`);
+    assert.ok(c.msSiguiente >= 6000);
+    if (c.msSiguiente > 6000 && c.indice < 54) alargadas += 1;
+  }
+  assert.ok(alargadas > 0, 'alguna carta con frase larga se alarga');
 });
 
 test('si todos los jugadores gritan en falso, la ronda cierra y la siguiente empieza ya', async () => {

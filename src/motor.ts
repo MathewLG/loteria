@@ -3,7 +3,7 @@
 // en el servidor local con Bun y en las pruebas.
 
 import {
-  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion, codificarReloj,
+  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, UNIDAD_TIEMPO_CARTA, codificarCarta, codificarEleccion, codificarReloj,
   codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, codificarTuEstado, cumpleFigura,
   decodificar,
   mascaraCantadas,
@@ -11,6 +11,8 @@ import {
 import { apodoDeCodigo } from '../public/js/apodos.js';
 import { CASILLAS_DE_ESTADO, estadoDe } from '../public/js/estados.js';
 import { NUMEROS_DE_CARTA, TABLAS_OFRECIDAS, aHex, barajar, deHex, igualesBytes, numeroDeCarta, sha256, tablaDe, tablasOfrecidas } from '../public/js/baraja.js';
+import { indiceGrito } from '../public/js/versos.js';
+import { msDeCarta } from '../public/js/voz-logica.js';
 
 export interface Adjunto {
   token: string;
@@ -111,6 +113,11 @@ export interface Config {
   catalogo: number;
   /** Tiempo para gritar después de la última carta, antes de cerrar la ronda. A pura llena casi todos llenan al final. */
   graciaMs?: number;
+  /**
+   * Alargar cada carta lo que dure el canto del gritón (msDeCarta), para que nunca se corte.
+   * Encendido por defecto; las pruebas de reglas lo apagan para jugar rondas en milisegundos.
+   */
+  alargarPorVoz?: boolean;
   /** Conexiones simultáneas máximas en la sala. */
   cupo?: number;
   /** Solicitudes diarias del plan gratuito de Durable Objects. */
@@ -267,7 +274,7 @@ export class Motor {
 
   constructor(env: Entorno, cfg: Config) {
     this.env = env;
-    this.cfg = { cupo: 5000, cuotaDiaria: 100_000, umbralCuota: 0.9, graciaMs: 10000, ...cfg };
+    this.cfg = { cupo: 5000, cuotaDiaria: 100_000, umbralCuota: 0.9, graciaMs: 10000, alargarPorVoz: true, ...cfg };
     // La carta anuncia el tiempo en un byte de 200 ms: más de 51 s no cabe.
     for (const campo of ['cartaMs', 'graciaMs'] as const) {
       if (this.cfg[campo] > MAX_MS_CARTA) {
@@ -632,10 +639,27 @@ export class Motor {
     return Math.max(this.cfg.cartaMs, this.cfg.graciaMs);
   }
 
+  /**
+   * Cuánto espera la sala antes de la siguiente carta: su ritmo, o más si lo que canta el
+   * gritón no cabe (ver msDeCarta). Después de la última, al menos la gracia para gritar.
+   * Se redondea hacia arriba a la unidad del mensaje de carta, para que el teléfono reciba
+   * exactamente este tiempo.
+   */
+  private esperaDeCarta(e: EstadoSala, carta: number): number {
+    const { catalogo, cartaMs } = this.cfg;
+    if (!this.cfg.alargarPorVoz) return e.cantadas >= catalogo ? this.graciaMs() : cartaMs;
+    const voz = msDeCarta({
+      carta, indice: e.cantadas, catalogo, ronda: e.ronda,
+      indiceGrito: indiceGrito(carta, sha256(deHex(e.semilla))), ritmoMs: cartaMs,
+    });
+    const base = e.cantadas >= catalogo ? Math.max(this.graciaMs(), voz) : voz;
+    return Math.min(MAX_MS_CARTA, Math.ceil(base / UNIDAD_TIEMPO_CARTA) * UNIDAD_TIEMPO_CARTA);
+  }
+
   private async cantar(e: EstadoSala): Promise<void> {
     e.cantadas += 1;
     const carta = this.baraja(e.semilla)[e.cantadas - 1];
-    const espera = e.cantadas >= this.cfg.catalogo ? this.graciaMs() : this.cfg.cartaMs;
+    const espera = this.esperaDeCarta(e, carta);
     e.siguienteEn = this.env.ahora() + espera;
     await this.env.escribir(CLAVE_ESTADO, e);
     await this.env.programarAlarma(espera);
