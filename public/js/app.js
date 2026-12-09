@@ -652,6 +652,7 @@ function tirarFrijoles() {
   [...ui.tabla.children].forEach((b, i) => etiquetarCasilla(b, i));
   guardarMarcas();
   pintarHistorial();
+  pintarInfo();
   decir('¡Se tiraron todos los frijoles!');
   anunciar('Se tiraron todos los frijoles.');
   hablar(['JUE-09']);
@@ -694,6 +695,8 @@ function tocar(i) {
   etiquetarCasilla(boton, i);
   guardarMarcas();
   pintarHistorial();
+  // El conteo de frijoles de la línea de la sala cambia al momento, no hasta la siguiente carta.
+  pintarInfo();
 }
 
 function pintarEleccion() {
