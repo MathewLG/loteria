@@ -85,7 +85,7 @@ Criterios de aceptación:
 
 Tareas:
 - [x] T-02.1 Generador de carga escalable a partir de `scripts/bots.mjs`, con métricas y salida en JSON (M)
-- [ ] T-02.2 Marca de tiempo del servidor en CARTA para medir latencia de punta a punta sin romper el formato de 6 bytes (S)
+- [x] T-02.2 Marca de tiempo del servidor en CARTA para medir latencia de punta a punta sin romper el formato de 6 bytes (S): mensaje `RELOJ` aparte, solo para quien conecta con `reloj=1`
 - [x] T-02.3 Escenarios: entrada masiva en 30 s, reconexión del 50%, sala al 100% de cupo (M)
 - [ ] T-02.4 Correr en local y en el despliegue; documentar resultados en `docs/pruebas-de-carga.md` (M). Local documentado; en Cloudflare corrió con 13.6% de conexiones fallidas (#66). `scripts/carga.mjs` ya registra el motivo de cada falla: falta repetir y documentar
 

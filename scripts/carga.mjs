@@ -16,8 +16,13 @@
 //   --sondeos=20                   por proceso, cuántas conexiones fallidas se vuelven a pedir por HTTP
 //                                  para leer el código de respuesta (cada sondeo gasta una solicitud)
 //
-// Mide sin cambiar el protocolo: la latencia de difusión es la dispersión de llegada
-// de cada carta entre todos los clientes (última llegada menos primera).
+// Mide dos cosas:
+// - Dispersión: para cada carta, la última llegada menos la primera entre todos los clientes.
+//   No depende de relojes: todos los clientes corren en la misma máquina.
+// - Latencia de punta a punta: los clientes conectan con reloj=1 y la sala les manda, después de
+//   cada carta, la hora a la que la cantó (mensaje RELOJ). Latencia = llegada de la carta menos
+//   esa hora. Compara dos relojes distintos: incluye el desfase entre esta máquina y Cloudflare,
+//   que con NTP suele ser de unos milisegundos. Contra una sala local ese desfase es cero.
 
 import { fork } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -75,6 +80,7 @@ function hijo() {
   const { url, inicio, cuantos, escenario, entradaS, tramposos = 0, sondeos = 0, t0 } = JSON.parse(process.env.CARGA_CONFIG);
   const llegadas = {}; // "ronda:indice" -> [tiempos]
   const reclamos = []; // ms de LOTERIA a RESULTADO
+  const latencias = []; // ms de la hora de la sala (RELOJ) a la llegada de la carta, en la ronda medida
   const cont = { conexiones: 0, fallidas: 0, desconexiones: 0, enviados: 0, ganadores: 0, rechazos: {} };
   let conectadosEn = Infinity; // lo avisa el padre
   let objetivo = 0; // ronda medida
@@ -124,7 +130,7 @@ function hijo() {
   function conectar(c) {
     let ws;
     const p = c.e?.pase;
-    const direccion = `${url}?t=${c.token}&c=${c.e?.carta ?? 0}${p ? `&r=${p.ronda}&p=${p.hex}` : ''}`;
+    const direccion = `${url}?t=${c.token}&c=${c.e?.carta ?? 0}&reloj=1${p ? `&r=${p.ronda}&p=${p.hex}` : ''}`;
     c.fallaAnotada = false;
     c.abrio = false;
     try {
@@ -168,6 +174,7 @@ function hijo() {
       if (!c.e || m.ronda !== c.e.ronda) return;
       const clave = `${m.ronda}:${m.indice}`;
       (llegadas[clave] ??= []).push(t);
+      c.llegoCarta = { indice: m.indice, t };
       if (m.indice === 1 && !primeraCarta[m.ronda]) {
         primeraCarta[m.ronda] = t;
         if (!objetivo && t > conectadosEn) {
@@ -198,6 +205,8 @@ function hijo() {
           if (c.e.ronda === objetivo) cont.enviados += 1;
         }, 300 + Math.random() * 2200);
       }
+    } else if (m.tipo === T.RELOJ) {
+      if (m.ronda === objetivo && c.llegoCarta?.indice === m.indice) latencias.push(c.llegoCarta.t - m.ms);
     } else if (m.tipo === T.RESULTADO) {
       const medida = c.envioRonda === objetivo;
       if (c.envio && medida) reclamos.push(t - c.envio);
@@ -216,7 +225,7 @@ function hijo() {
     if (msg.tipo === 'terminar') {
       const mias = {};
       for (const [clave, ts] of Object.entries(llegadas)) if (clave.startsWith(`${objetivo}:`)) mias[clave] = ts;
-      process.send({ tipo: 'resultado', llegadas: mias, reclamos, cont, fallas, vivos: clientes.filter((c) => c.vivo).length });
+      process.send({ tipo: 'resultado', llegadas: mias, reclamos, latencias, cont, fallas, vivos: clientes.filter((c) => c.vivo).length });
       for (const c of clientes) { c.cerrandoAPropósito = true; try { c.ws?.close(); } catch { /* ya cerrada */ } }
       setTimeout(() => process.exit(0), 500);
     }
@@ -305,10 +314,12 @@ async function padre() {
   // ---- Agregar ----
   const llegadas = {};
   const reclamos = [];
+  const latencias = [];
   const cont = { conexiones: 0, fallidas: 0, desconexiones: 0, enviados: 0, ganadores: 0, rechazos: {}, vivos: 0 };
   for (const r of resultados) {
     for (const [clave, ts] of Object.entries(r.llegadas)) (llegadas[clave] ??= []).push(...ts);
     reclamos.push(...r.reclamos);
+    for (const l of r.latencias) latencias.push(l);
     for (const k of ['conexiones', 'fallidas', 'desconexiones', 'enviados', 'ganadores']) cont[k] += r.cont[k];
     for (const [m, n] of Object.entries(r.cont.rechazos)) cont.rechazos[m] = (cont.rechazos[m] ?? 0) + n;
     cont.vivos += r.vivos;
@@ -371,6 +382,7 @@ async function padre() {
     fallas,
     cartas: { cantadasEnLaRonda: cartas, recepcionMinimaPorCarta: recibidasPorCarta.length ? Math.min(...recibidasPorCarta) : 0 },
     dispersionPorCartaMs: { p50: percentil(dispersiones, 50), p95: percentil(dispersiones, 95), p99: percentil(dispersiones, 99), max: dispersiones.length ? Math.round(Math.max(...dispersiones)) : null },
+    latenciaDePuntaAPuntaMs: { muestras: latencias.length, p50: percentil(latencias, 50), p95: percentil(latencias, 95), p99: percentil(latencias, 99), nota: 'Llegada de la carta menos la hora de la sala al cantarla. Incluye el desfase entre los relojes de esta máquina y de la sala.' },
     retrasoPorClienteMs: { p50: percentil(retrasos, 50), p95: percentil(retrasos, 95), p99: percentil(retrasos, 99) },
     reclamos: { enviadosEnLaRonda: cont.enviados, ganadores: cont.ganadores, rechazos: cont.rechazos, respuestaMs: { p50: percentil(reclamos, 50), p95: percentil(reclamos, 95), p99: percentil(reclamos, 99) } },
     cuota: { entradaInicial, alarmasPorRonda, mensajesEntrantes: cont.enviados, reconexiones, solicitudesPorRonda: porRondaEstable, rondasPorDia, nota: 'Modelo: conexión WebSocket = 1, entrantes 1 por cada 20, salientes gratis, cada alarma = 1. Cuota gratuita: 100,000 solicitudes diarias.' },
@@ -386,6 +398,7 @@ async function padre() {
   }
   console.log(`Ronda ${objetivo || '-'}: ${cartas} cartas; cada carta llegó como mínimo a ${reporte.cartas.recepcionMinimaPorCarta} clientes`);
   console.log(`Dispersión de llegada por carta: p50 ${reporte.dispersionPorCartaMs.p50} ms, p95 ${reporte.dispersionPorCartaMs.p95} ms, p99 ${reporte.dispersionPorCartaMs.p99} ms`);
+  if (latencias.length) console.log(`Latencia de punta a punta (sala → cliente): p50 ${reporte.latenciaDePuntaAPuntaMs.p50} ms, p95 ${reporte.latenciaDePuntaAPuntaMs.p95} ms, p99 ${reporte.latenciaDePuntaAPuntaMs.p99} ms, ${latencias.length} muestras`);
   console.log(`Retraso de cada cliente contra el primero: p50 ${reporte.retrasoPorClienteMs.p50} ms, p95 ${reporte.retrasoPorClienteMs.p95} ms, p99 ${reporte.retrasoPorClienteMs.p99} ms`);
   console.log(`Reclamos: ${cont.enviados} enviados, ${cont.ganadores} ganadores; respuesta p50 ${reporte.reclamos.respuestaMs.p50} ms, p95 ${reporte.reclamos.respuestaMs.p95} ms; rechazos ${JSON.stringify(cont.rechazos)}`);
   console.log(`Cuota: ${porRondaEstable} solicitudes por ronda + ${entradaInicial} de entrada; caben ~${rondasPorDia} rondas al día`);

@@ -38,6 +38,9 @@ function config(env: Env): Config {
   };
 }
 
+/** Etiqueta de las conexiones que pidieron la hora de la sala con cada carta (reloj=1). */
+const ETIQUETA_RELOJ = 'reloj';
+
 function conexionDe(ws: WebSocket): Conexion {
   return {
     enviar(datos) {
@@ -61,6 +64,8 @@ export class Sala extends DurableObject<Env> {
     this.motor = new Motor(
       {
         conexiones: () => ctx.getWebSockets().map(conexionDe),
+        // La etiqueta se pone al aceptar la conexión; así no se lee el adjunto de cada jugador por carta.
+        conexionesConReloj: () => ctx.getWebSockets(ETIQUETA_RELOJ).map(conexionDe),
         programarAlarma: async (enMs) => { await almacen.setAlarm(Date.now() + enMs); },
         hayAlarma: async () => (await almacen.getAlarm()) !== null,
         leer: (clave) => almacen.get(clave),
@@ -110,11 +115,12 @@ export class Sala extends DurableObject<Env> {
 
     const par = new WebSocketPair();
     const [cliente, servidor] = [par[0], par[1]];
-    this.ctx.acceptWebSocket(servidor);
     // El estado sale de la ubicación aproximada que Cloudflare deduce de la conexión; no se guarda,
     // vive en la conexión y solo se usa en la pantalla de ganadores.
     const cf = peticion.cf as { country?: string; regionCode?: string } | undefined;
-    await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url), origenDe(url, cf?.country, cf?.regionCode));
+    const origen = origenDe(url, cf?.country, cf?.regionCode);
+    this.ctx.acceptWebSocket(servidor, origen.reloj ? [ETIQUETA_RELOJ] : []);
+    await this.motor.conectar(conexionDe(servidor), token, reanudarDeUrl(url), origen);
     return new Response(null, { status: 101, webSocket: cliente });
   }
 

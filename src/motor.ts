@@ -3,7 +3,7 @@
 // en el servidor local con Bun y en las pruebas.
 
 import {
-  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion,
+  FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, codificarCarta, codificarEleccion, codificarReloj,
   codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, codificarTuEstado, cumpleFigura,
   decodificar,
   mascaraCantadas,
@@ -33,6 +33,8 @@ export interface Adjunto {
   estado?: number;
   /** El estado lo eligió el jugador; si no, es el que Cloudflare dedujo de la conexión. */
   estadoElegido?: boolean;
+  /** Pidió la hora de la sala con cada carta (reloj=1): lo usa la prueba de carga. */
+  reloj?: boolean;
   /** Mensajes que todavía puede mandar (ver CUBETA_MENSAJES) y cuándo se contó por última vez. */
   fichas?: number;
   fichasEn?: number;
@@ -57,6 +59,8 @@ export interface Origen {
   estado?: number;
   /** El que eligió el jugador, si eligió uno: gana sobre el de Cloudflare, que en México a veces sale en otro estado. */
   estadoElegido?: number;
+  /** Quiere la hora de la sala con cada carta (mensaje RELOJ). Solo lo pide la prueba de carga. */
+  reloj?: boolean;
 }
 
 export interface Conexion {
@@ -80,6 +84,11 @@ export interface RegistroRonda {
 
 export interface Entorno {
   conexiones(): Conexion[];
+  /**
+   * Opcional: solo las conexiones que pidieron RELOJ, sin leer el adjunto de cada una
+   * (en el Durable Object, por etiqueta). Sin esto se filtran todas por su adjunto.
+   */
+  conexionesConReloj?(): Conexion[];
   programarAlarma(enMs: number): Promise<void>;
   hayAlarma(): Promise<boolean>;
   leer<V>(clave: string): Promise<V | undefined>;
@@ -173,6 +182,7 @@ export function origenDe(url: URL, pais?: string, region?: string): Origen {
     apodo: Number.isInteger(apodo) ? apodo : undefined,
     estado: estadoDe(pais, region),
     estadoElegido: Number.isInteger(elegido) && elegido >= 0 && elegido < CASILLAS_DE_ESTADO ? elegido : undefined,
+    ...(url.searchParams.get('reloj') === '1' ? { reloj: true } : {}),
   };
 }
 
@@ -378,6 +388,7 @@ export class Motor {
       apodo: apodoValido(origen.apodo),
       estado: estadoValido(origen.estadoElegido ?? origen.estado),
       estadoElegido: origen.estadoElegido !== undefined,
+      ...(origen.reloj ? { reloj: true } : {}),
     };
     c.guardarAdjunto(a);
     c.enviar(this.estadoPara(e, a));
@@ -569,6 +580,9 @@ export class Motor {
     await this.env.programarAlarma(espera);
     const conexiones = this.env.conexiones();
     this.difundir(conexiones, codificarCarta(e.ronda, e.cantadas, carta, espera));
+    // La hora va después de la carta: quien mide compara cuándo le llegó la carta contra esta hora.
+    const conReloj = this.env.conexionesConReloj?.() ?? conexiones.filter((c) => c.adjunto()?.reloj);
+    if (conReloj.length) this.difundir(conReloj, codificarReloj(e.ronda, e.cantadas, this.env.ahora()));
     this.difundir(conexiones, codificarStats(conexiones.length, e.ganadores));
   }
 
@@ -644,6 +658,7 @@ export class Motor {
         const a: Adjunto = {
           token: anterior.token, ronda, lugar: 0, ultimoReclamo: -1, base: cartaEnJuego(anterior), elegida: 0, espectador: false,
           apodo: anterior.apodo, estado: anterior.estado, estadoElegido: anterior.estadoElegido,
+          ...(anterior.reloj ? { reloj: true } : {}),
         };
         c.guardarAdjunto(a);
         c.enviar(this.estadoPara(e, a));
