@@ -95,7 +95,7 @@ function aplicarGanancias(inmediato = false) {
  * tocar un interruptor del menú de sonido. Además, en iPhone el contexto pasa a "interrupted"
  * tras una llamada o al cambiar de app, y también hay que reanudarlo con un gesto.
  */
-function despertar() {
+export function despertar() {
   const c = crearContexto();
   if (!c || c.state === 'running' || c.state === 'closed') return;
   // Un búfer mudo dentro del mismo gesto termina de desbloquear el audio en iOS.
@@ -311,6 +311,28 @@ export function cambiarPreferencias(cambio) {
 /** @param {(p: PreferenciasAudio) => void} f */
 export function alCambiar(f) {
   oyentes.add(f);
+}
+
+/**
+ * Llama a f una vez, cuando el audio ya puede sonar: al instante si el navegador lo deja
+ * sin gesto (app instalada, sitio que el navegador ya conoce), o tras el primer gesto.
+ * @param {() => void} f
+ */
+export function alDespertar(f) {
+  const c = crearContexto();
+  if (!c) return;
+  if (c.state === 'running') { f(); return; }
+  const revisar = () => {
+    if (c.state !== 'running') return;
+    c.removeEventListener('statechange', revisar);
+    f();
+  };
+  c.addEventListener('statechange', revisar);
+}
+
+/** Si con estas preferencias el juego tiene algo que sonar. */
+export function hayQueSonar() {
+  return tipoDeSesion(prefs) === 'playback';
 }
 
 // Medición para pruebas automáticas: solo con ?depurar-audio en la URL.

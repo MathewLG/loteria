@@ -675,3 +675,90 @@ a:hover { color: var(--tinta); }
 .boton-ronda[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
 .estado-lista { color: var(--tinta-suave); }
 .detalle-tecnico summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+
+/* ---- Bienvenida ----
+   Lectura: la entrada a una lotería de feria, para jugadores de todas las edades.
+   Energía 2, ritmo 1, movimiento 1 (solo estados de pasar y foco).
+   - Marco de grabado (filete grueso y uno fino), el mismo de la imagen para compartir:
+     la bienvenida se siente como abrir la baraja, no como un aviso del sistema.
+   - Tres cartas reales del juego en abanico: es lo primero que se reconoce de una lotería.
+   - Título con el registro corrido en grana (2.5 px), la firma del juego. El grana no va en
+     el botón: se reserva para gritar ¡Lotería! y para ganar.
+   - Botón de tinta a 56 px, del alto del botón ¡Lotería!, fácil de tocar a cualquier edad. */
+.bienvenida {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  border: 0;
+  background: var(--mantel);
+  color: var(--tinta);
+  overflow-y: auto;
+}
+.bienvenida[open] { display: grid; place-items: center; }
+.bienvenida::backdrop { background: var(--mantel); }
+.bienvenida-marco {
+  position: relative;
+  width: min(440px, 100%);
+  padding: clamp(28px, 6vh, 48px) clamp(20px, 6vw, 36px) clamp(24px, 5vh, 36px);
+  border: 4px solid var(--tinta);
+  border-radius: 14px;
+  background: var(--papel);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 2.6vh, 22px);
+  text-align: center;
+}
+.bienvenida-marco::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1.5px solid var(--tinta);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.bienvenida-cartas {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-top: 6px;
+}
+.bienvenida-carta {
+  width: clamp(78px, 23vw, 120px);
+  border-radius: 6px;
+  outline: 3px solid var(--tinta);
+  background: var(--papel);
+}
+.bienvenida-carta:nth-child(1) { transform: rotate(-9deg) translate(16px, 8px); }
+.bienvenida-carta:nth-child(2) { position: relative; z-index: 1; }
+.bienvenida-carta:nth-child(3) { transform: rotate(9deg) translate(-16px, 8px); }
+.bienvenida-titulo {
+  margin: 0;
+  max-width: 13ch;
+  font-family: 'Alfa Slab One', serif;
+  font-weight: 400;
+  font-size: clamp(30px, 8.6vw, 42px);
+  line-height: 1.05;
+  text-wrap: balance;
+  text-shadow: 2.5px 2.5px 0 var(--grana);
+}
+.bienvenida-texto { margin: 0; max-width: 30ch; font-size: 17px; line-height: 1.4; color: var(--tinta-suave); }
+.boton-entrar {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tinta);
+  color: var(--papel);
+  font-family: 'Alfa Slab One', serif;
+  font-size: 22px;
+  cursor: pointer;
+}
+.boton-entrar:hover { background: var(--tinta-suave); }
+.boton-entrar:focus-visible { outline: 3px solid var(--anil); outline-offset: 3px; }
+@media (max-height: 600px) {
+  .bienvenida-carta { width: clamp(60px, 14vh, 90px); }
+}
