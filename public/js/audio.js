@@ -4,7 +4,7 @@
 
 import {
   compasesPendientes, debeSonar, DURACION_COMPAS_S, ganancia, guardarPreferencias,
-  leerPreferencias, musicaActiva, notasDelCompas,
+  leerPreferencias, musicaActiva, notasDelCompas, tipoDeSesion,
 } from './audio-logica.js';
 
 /** @typedef {import('./audio-logica.js').PreferenciasAudio} PreferenciasAudio */
@@ -25,8 +25,22 @@ let ruido = null;
 
 const MEZCLA = { efectos: 0.55, musica: 0.16, voz: 1 };
 
+/** Pide a Safari la sesión de audio que toca (ver tipoDeSesion). Los demás navegadores no la tienen. */
+function fijarSesion() {
+  const sesion = /** @type {{ audioSession?: { type: string } }} */ (/** @type {unknown} */ (navigator)).audioSession;
+  if (!sesion) return;
+  const tipo = tipoDeSesion(prefs);
+  try {
+    if (sesion.type !== tipo) sesion.type = tipo;
+  } catch {
+    // Un Safari que no acepte el tipo: se queda con el de siempre.
+  }
+}
+
 function crearContexto() {
   if (ctx) return ctx;
+  // Antes de crear el contexto, para que el primer sonido ya salga con el iPhone en silencio.
+  fijarSesion();
   const Ctor = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
   if (!Ctor) return null;
   ctx = new Ctor();
@@ -272,6 +286,7 @@ export function preferencias() {
 export function cambiarPreferencias(cambio) {
   prefs = { ...prefs, ...cambio };
   guardarPreferencias(almacen, prefs);
+  fijarSesion();
   despertar();
   aplicarGanancias();
   revisarMusica();
