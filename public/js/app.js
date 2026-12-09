@@ -435,13 +435,13 @@ function manejar(m) {
         s.descalificado = true;
         sacudir(ui.botonLoteria);
         sonar('falsa');
-        decir('¡Te equivocaste! Quedas fuera de esta ronda; juega la siguiente.');
+        decir('¡Falsa lotería! Quedas fuera de esta ronda.');
         anunciar('Falsa lotería: tu carta no estaba llena. Quedas fuera de esta ronda.');
         hablar(['JUE-03']);
       } else if (m.motivo === MOTIVO.MUY_SEGUIDO) {
         decir('Espera un momento para volver a gritar.');
       } else if (m.motivo === MOTIVO.ESPECTADOR) {
-        decir('En esta ronda estás mirando. Juegas en la siguiente.');
+        decir('Estás mirando: juegas la siguiente.');
         hablar(['INI-09']);
       } else {
         decir('Esta ronda ya no está en juego.');
@@ -477,7 +477,8 @@ function manejar(m) {
   }
 }
 
-const AVISO_TODOS_PERDIERON = 'Nadie tenía la carta llena: todos gritaron en falso. Va otra ronda.';
+// Corto para caber en un renglón: un mensaje de dos renglones cambiaría el tamaño de la carta.
+const AVISO_TODOS_PERDIERON = 'Todos gritaron en falso. Va otra ronda.';
 
 function gritarLoteria() {
   if (s.gritoRonda === s.ronda) return;
@@ -507,7 +508,7 @@ function alEstado(m) {
     if (s.todosPerdieron) {
       decir(AVISO_TODOS_PERDIERON);
       ui.mensaje.classList.add('aviso');
-      anunciar(AVISO_TODOS_PERDIERON);
+      anunciar('Nadie tenía la carta llena: todos gritaron en falso. Va otra ronda.');
     }
   }
   ui.pie.classList.toggle('gano', !!s.lugar && s.fase === FASE.CANTANDO);
@@ -660,11 +661,11 @@ function tocar(i) {
   if (s.fase === FASE.ESPERA) {
     sacudir(boton);
     sonar('error');
-    decir('Espera a que salga la primera carta.');
+    decirBreve('Espera a que salga la primera carta.');
     return;
   }
   if (s.fase === FASE.TERMINADA) {
-    decir('La ronda ya terminó.');
+    decirBreve('La ronda ya terminó.');
     return;
   }
   const toque = registrarToque(racha, i, performance.now());
@@ -680,7 +681,7 @@ function tocar(i) {
     // que vuela, el puesto se quedaría en la casilla sin estar marcado.
     boton.querySelectorAll('.frijol:not(.vuela)').forEach((f) => f.remove());
     sonar('quitar');
-    decir(`Quitaste el frijol de ${nombre}.`);
+    decirBreve(`Quitaste el frijol de ${nombre}.`);
   } else {
     s.marcadas |= bit;
     ponerFrijol(boton, i, true);
@@ -747,7 +748,7 @@ ui.botonLoteria.addEventListener('click', () => {
   // La sala decide: gana si ya salieron las 16 cartas de su carta, con o sin frijoles;
   // si no, es falsa lotería y el jugador queda fuera de la ronda.
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    decir('No hay conexión con la sala. Espera a que regrese.');
+    decir('Sin conexión. Espera un momento.');
     return;
   }
   ws.send(codificarLoteria(s.ronda, s.marcadas));
@@ -826,6 +827,18 @@ function decir(texto, gano = false) {
   if (!texto) pintarMensajeGracia();
 }
 
+let borrarBreve = 0;
+
+/**
+ * Aviso que responde a un toque. Se borra solo a los 3 s: comparte su renglón con el apodo
+ * y no debe taparlo el resto de la ronda.
+ */
+function decirBreve(texto) {
+  decir(texto);
+  clearTimeout(borrarBreve);
+  borrarBreve = setTimeout(() => { if (ui.mensaje.textContent === texto) decir(''); }, 3000);
+}
+
 function pintarMensajeGracia() {
   const urgente = enGracia() && !s.lugar && !s.espectador && s.conectado;
   if (!urgente) {
@@ -837,7 +850,7 @@ function pintarMensajeGracia() {
   }
   if (Date.now() < mensajeTemporalHasta) return;
   const seg = segundosRestantes();
-  const texto = seg > 0 ? `¡Última carta! Tienes ${seg} s para gritar` : 'La ronda está por cerrar';
+  const texto = seg > 0 ? `¡Última carta! ${seg} s para gritar` : 'La ronda está por cerrar';
   if (!ui.mensaje.classList.contains('urgente')) {
     ui.mensaje.classList.add('urgente');
     // La raya de tiempo debajo del aviso sigue el tiempo real de la gracia aunque el aviso se haya interrumpido.
