@@ -1,0 +1,119 @@
+// Lógica pura de la voz del gritón: qué líneas dice en cada momento del juego.
+// No toca Web Audio, así se prueba con node:test. La reproducción está en voz.js.
+
+import { LINEAS } from './voz-lineas.js';
+
+/** Pausa entre dos líneas seguidas, en segundos. */
+export const PAUSA_S = 0.15;
+/** La campanita de carta nueva suena primero; la voz entra después de ella. */
+export const ENTRADA_S = 0.3;
+/** Margen antes de la siguiente carta para no pisarla. */
+const MARGEN_S = 0.4;
+
+const dos = (/** @type {number} */ n) => String(n).padStart(2, '0');
+
+/** Si hay grabación para esta línea. */
+export const existe = (/** @type {string} */ id) => Object.hasOwn(LINEAS, id);
+
+/**
+ * Duración de una lista de líneas dichas una tras otra.
+ * @param {string[]} ids
+ */
+export function duracion(ids) {
+  return ids.reduce((t, id, i) => t + (LINEAS[id]?.s ?? 0) + (i > 0 ? PAUSA_S : 0), 0);
+}
+
+/**
+ * El nombre de la carta según el momento de la ronda. El guion pide tres lecturas:
+ * A en medio de la ronda, B como primera carta (remata «¡Se va y se corre con…!»)
+ * y C como última. Si no hay grabación de B o C, se usa A.
+ * @param {number} carta
+ * @param {'A' | 'B' | 'C'} momento
+ */
+export function nombreDe(carta, momento) {
+  const id = `CAR-${dos(carta)}-${momento}`;
+  return existe(id) ? id : `CAR-${dos(carta)}-A`;
+}
+
+/**
+ * La línea de la frase que se ve en pantalla, o null si la carta no tiene frase grabada.
+ * @param {number} carta
+ * @param {number} indiceGrito  posición de la frase en GRITOS[carta], o -1
+ */
+export function fraseDe(carta, indiceGrito) {
+  if (indiceGrito < 0) return null;
+  const id = `FRA-${dos(carta)}-${indiceGrito + 1}`;
+  return existe(id) ? id : null;
+}
+
+/**
+ * Lo que canta el gritón cuando sale una carta. El nombre siempre va; la frase solo
+ * si cabe antes de la siguiente carta (en velocidad rápida casi nunca cabe).
+ * @param {{ carta: number, indice: number, catalogo: number, ronda: number, indiceGrito: number, msSiguiente: number }} c
+ *   indice cuenta desde 1; catalogo es cuántas cartas tiene la ronda.
+ * @returns {string[]}
+ */
+export function lineasDeCarta({ carta, indice, catalogo, ronda, indiceGrito, msSiguiente }) {
+  /** @type {string[]} */
+  let base;
+  if (indice === 1) {
+    // Las dos fórmulas de arranque se alternan entre rondas.
+    base = [ronda % 2 === 0 ? 'INI-01' : 'INI-02', nombreDe(carta, 'B')].filter(existe);
+  } else if (indice === catalogo) {
+    base = ['JUE-01', nombreDe(carta, 'C')].filter(existe);
+  } else {
+    base = [nombreDe(carta, 'A')];
+  }
+  const disponible = msSiguiente / 1000 - ENTRADA_S - MARGEN_S;
+  // Si ni la fórmula de arranque cabe, se queda solo el nombre de la carta.
+  if (base.length > 1 && duracion(base) > disponible) base = base.slice(-1);
+  const frase = fraseDe(carta, indiceGrito);
+  if (frase && duracion([...base, frase]) <= disponible) return [...base, frase];
+  return base;
+}
+
+/**
+ * Lo que dice al terminar la ronda, según cómo le fue a este jugador.
+ * @param {{ lugar: number, ganadores: number, espectador: boolean }} r
+ */
+export function lineasDeFin({ lugar, ganadores, espectador }) {
+  if (lugar) return ['JUE-04', 'JUE-05'];
+  if (ganadores === 0) return ['JUE-04', 'JUE-06'];
+  return espectador ? ['JUE-04'] : ['JUE-04', 'JUE-07'];
+}
+
+/**
+ * El grito cuando alguien llena su carta. «¡Buenas!» es la variante tradicional; se alternan por ronda.
+ * @param {number} ronda
+ */
+export function gritoDeLoteria(ronda) {
+  return ronda % 2 === 0 ? 'GRI-01' : 'GRI-02';
+}
+
+/** Al abrir la espera entre rondas. */
+export const LINEAS_ESPERA = ['INI-03', 'INI-05'];
+
+/**
+ * Al responder la sala a la elección de carta.
+ * @param {number} indice  0 es la carta de siempre
+ */
+export function lineaDeEleccion(indice) {
+  return indice === 0 ? 'INI-07' : 'INI-08';
+}
+
+/**
+ * Si la voz debe sonar con estas preferencias.
+ * @param {import('./audio-logica.js').PreferenciasAudio} p
+ */
+export function debeHablar(p) {
+  return p.voz && !p.silencio && p.volumen > 0;
+}
+
+/**
+ * Dirección del archivo de una línea.
+ * @param {string} id
+ * @param {'opus' | 'mp3'} formato
+ */
+export function archivoDe(id, formato) {
+  return `/voz/${id}.${formato}`;
+}

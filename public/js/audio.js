@@ -188,9 +188,13 @@ export function agacharMusica(segundos = 1.6) {
   g.setTargetAtTime(1, t + segundos, 0.3);
 }
 
-/** Bus reservado para la voz del gritón (HU-12). */
+/**
+ * Bus de la voz del gritón, solo si el audio ya despertó con un gesto del jugador.
+ * Antes de eso el navegador no deja sonar nada, igual que con los efectos.
+ */
 export function busDeVoz() {
-  crearContexto();
+  const c = crearContexto();
+  if (!c || c.state !== 'running') return null;
   return buses?.voz ?? null;
 }
 
