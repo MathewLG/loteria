@@ -11,6 +11,7 @@ import { ESTADOS } from './estados.js';
 import { agacharMusica, sonar } from './audio.js';
 import './menu-audio.js';
 import { cantar, decir as hablar } from './voz.js';
+import { bienvenida } from './bienvenida.js';
 import {
   LINEAS_ESPERA, gritoDeLoteria, lineaDeEleccion, lineasDeCarta, lineasDeFin,
 } from './voz-logica.js';
@@ -1125,4 +1126,18 @@ document.fonts?.ready.then(() => {
   if (!s.huella) return;
   if (s.tabla.length) construirTabla();
   pintarTodo(false);
+});
+
+// Bienvenida: el toque de entrar despierta el audio. Al entrar, el gritón canta lo que está
+// pasando en ese momento, para que el jugador no se pierda la carta que ya salió.
+bienvenida(() => {
+  if (s.fase === FASE.CANTANDO && s.cantadas.length) {
+    const carta = s.cantadas[s.cantadas.length - 1];
+    cantar(lineasDeCarta({
+      carta, indice: s.cantadas.length, catalogo: s.catalogo, ronda: s.ronda,
+      indiceGrito: indiceGrito(carta, s.huella), msSiguiente: Math.max(0, s.limite - Date.now()),
+    }));
+  } else if (s.fase === FASE.ESPERA) {
+    hablar(LINEAS_ESPERA);
+  }
 });
