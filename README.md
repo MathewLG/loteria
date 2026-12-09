@@ -17,6 +17,7 @@ El plan completo, con historias de usuario y tareas, está en [docs/plan-de-impl
 - [x] Se abre y se juega sin internet, contra jugadores simulados
 - [x] Compartir el lugar con una imagen de la carta ganadora
 - [x] Límites por conexión contra abuso
+- [x] Métricas por ronda y alertas de cuota en Workers Logs ([runbook](docs/runbook.md))
 - [ ] Prueba de carga con 5,000 clientes en Cloudflare: 13.6% de conexiones fallidas por investigar (#66)
 - [ ] Voz del gritón y Turnstile
 - [x] Rondas pasadas verificables, guardadas en la propia sala (sin R2)
@@ -100,6 +101,12 @@ Al terminar una ronda en la que ganaste, la hoja de fin ofrece **Compartir mi lu
 ### Límites contra abuso
 
 Cada conexión puede mandar hasta 20 mensajes seguidos y recupera uno por segundo. Si vacía la cubeta, manda algo que no se entiende, un mensaje que solo manda la sala o texto en lugar de binario, la sala le cierra la conexión con el código 1008 (`src/motor.ts`). Un jugador de verdad manda unos cuantos mensajes por ronda.
+
+### Métricas
+
+Al terminar cada ronda la sala deja en Workers Logs un evento con jugadores, ganadores, descalificados, duración y la cuota del día, y una advertencia la primera vez que la cuota cruza 70% y 90%. Cómo leerlos y qué hacer con cada alerta: [docs/runbook.md](docs/runbook.md).
+
+La cuota que cuenta la sala incluye conexiones, alarmas (una por carta), consultas de rondas pasadas y mensajes entrantes (1 por cada 20). Con ella decide cerrar la entrada al 90%.
 
 ### Cambiar la velocidad
 

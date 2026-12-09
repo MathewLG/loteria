@@ -18,6 +18,13 @@
   // Para activarlo: crear el bucket `loteria-rondas` y descomentar la línea siguiente.
   // "r2_buckets": [{ "binding": "RONDAS", "bucket_name": "loteria-rondas" }],
   // El plan gratuito solo admite Durable Objects con almacenamiento SQLite.
+  // Workers Logs (gratis hasta 200,000 eventos al día, 3 días de historia): la sala deja un evento
+  // por ronda y una alerta al cruzar 70% y 90% de la cuota (src/motor.ts, HU-16). Sin los registros
+  // automáticos de cada invocación: cada mensaje de cada jugador sería uno y se pasarían del límite.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false }
+  },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }],
   "vars": {
     "ESPERA_MS": "10000",

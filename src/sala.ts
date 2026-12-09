@@ -77,6 +77,9 @@ export class Sala extends DurableObject<Env> {
         },
         ahora: () => Date.now(),
         aleatorio: (n) => crypto.getRandomValues(new Uint8Array(n)),
+        // Workers Logs guarda cada objeto con sus campos, para buscar y graficar (wrangler.jsonc).
+        // Las alertas de cuota van como advertencia, para filtrarlas por nivel.
+        registrar: (evento) => { if (evento.evento === 'cuota') console.warn(evento); else console.log(evento); },
         // Con R2 el registro va ahí; sin R2, al almacenamiento de la propia sala (src/rondas.ts).
         guardarRonda: rondas
           ? (registro) => guardarEnR2(rondas, registro)
@@ -91,6 +94,7 @@ export class Sala extends DurableObject<Env> {
     // Sin R2, el Worker manda aquí las consultas de rondas pasadas. No cuentan como entrada a la sala.
     if (url.pathname.startsWith('/api/rondas/')) {
       const pedido = pedidoDe(url);
+      await this.motor.contarConsulta();
       return pedido ? leerDeSala(this.ctx.storage, pedido) : respuestaJson(null, 404);
     }
     const token = url.searchParams.get('t') ?? '';

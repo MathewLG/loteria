@@ -275,8 +275,8 @@ Criterios de aceptación:
 - Alertas al 70% de la cuota diaria y con difusión p99 > 800 ms.
 
 Tareas:
-- [ ] T-16.1 Registrar métricas con Workers Analytics Engine o logs estructurados (M)
-- [ ] T-16.2 Runbook de una página (S)
+- [x] T-16.1 Registrar métricas con Workers Analytics Engine o logs estructurados (M): un evento por ronda en Workers Logs y alertas de cuota al 70% y 90%. La difusión p99 y el desfase del reloj se miden con la prueba de carga, no con jugadores
+- [x] T-16.2 Runbook de una página (S): `docs/runbook.md`
 
 ### HU-17 · Arte final y legal · RNF-15
 

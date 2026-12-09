@@ -48,6 +48,7 @@ const motor = new Motor(
     },
     ahora: () => Date.now(),
     aleatorio: (n) => crypto.getRandomValues(new Uint8Array(n)),
+    registrar: (evento) => console.log(JSON.stringify(evento)),
     guardarRonda: (r) => guardarEnSala(registro, r),
   },
   {
