@@ -88,13 +88,28 @@ function aplicarGanancias(inmediato = false) {
   fijar(buses.voz.gain, MEZCLA.voz);
 }
 
-/** Despierta el audio con el primer gesto del jugador (política de autoplay). */
+/**
+ * Despierta el audio con un gesto del jugador (política de autoplay).
+ * Safari en iPhone solo acepta como gesto el final del toque (touchend, click), no el
+ * inicio (touchstart ni pointerdown): con solo pointerdown el audio se quedaba dormido hasta
+ * tocar un interruptor del menú de sonido. Además, en iPhone el contexto pasa a "interrupted"
+ * tras una llamada o al cambiar de app, y también hay que reanudarlo con un gesto.
+ */
 function despertar() {
   const c = crearContexto();
-  if (c && c.state === 'suspended') c.resume().catch(() => {});
-  revisarMusica();
+  if (!c || c.state === 'running' || c.state === 'closed') return;
+  // Un búfer mudo dentro del mismo gesto termina de desbloquear el audio en iOS.
+  try {
+    const mudo = c.createBufferSource();
+    mudo.buffer = c.createBuffer(1, 1, c.sampleRate);
+    mudo.connect(c.destination);
+    mudo.start(0);
+  } catch {
+    // Sin búfer mudo: resume() basta en los demás navegadores.
+  }
+  c.resume().then(revisarMusica, () => {});
 }
-for (const tipo of ['pointerdown', 'keydown']) {
+for (const tipo of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
   document.addEventListener(tipo, despertar, { capture: true, passive: true });
 }
 document.addEventListener('visibilitychange', () => revisarMusica());
