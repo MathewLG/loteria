@@ -56,6 +56,9 @@ html, body {
   min-height: 560px;
   margin: 0 auto;
   padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  /* Los frijoles que se tiran vuelan fuera de la tabla: sin esto, al salirse de la pantalla
+     agrandan la página y en el teléfono se mueve todo de lado. */
+  overflow: clip;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -237,12 +240,16 @@ a:hover { color: var(--tinta); }
   aspect-ratio: 2 / 3;
   /* Sin esto, una carta un poco más alta que 2:3 estira su fila y la tabla se sale de su lugar. */
   min-height: 0;
-  overflow: hidden;
+  /* Sin recorte: el frijol cae desde arriba de la casilla y, al tirarlos, vuelan por toda la
+     carta. Lo que se recorta a las esquinas redondas es la carta (abajo). */
+  overflow: visible;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 /* Sobre el tablero negro el añil no contrasta: el foco va en cempasúchil. */
+/* Alto de la casilla, no el de la carta: así una carta un poco más alta que 2:3 no la estira. */
+.casilla > .carta { height: 100%; clip-path: inset(0 round 6px); }
 .casilla:focus-visible { outline: 3px solid var(--cempa); outline-offset: 2px; }
 
 .tabla-cargando {
