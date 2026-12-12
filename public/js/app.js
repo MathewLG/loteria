@@ -700,15 +700,16 @@ function tocar(i) {
     return;
   }
   const ahora = performance.now();
-  // Un rebote del toque anterior no pone y quita el frijol, ni cuenta para tirarlos todos.
-  if (esRepique(ultimoToque, i, ahora)) return;
-  ultimoToque = { casilla: i, t: ahora };
+  // Todo toque cuenta para el easter egg: 7 en la misma casilla, por rápidos que sean.
   const toque = registrarToque(racha, i, ahora);
   racha = toque.racha;
   if (toque.tirar) {
     tirarFrijoles();
     return;
   }
+  // Un rebote del toque anterior no pone y quita el frijol al instante.
+  if (esRepique(ultimoToque, i, ahora)) return;
+  ultimoToque = { casilla: i, t: ahora };
   // Como en la mesa: el frijol se pone donde uno quiera; equivocarse se paga al gritar.
   if (s.marcadas & bit) {
     s.marcadas &= ~bit;

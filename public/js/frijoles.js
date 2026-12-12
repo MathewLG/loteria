@@ -26,7 +26,7 @@ export const RACHA_VACIA = { casilla: -1, tiempos: [] };
 /**
  * Un segundo toque en la misma casilla tan pronto es el mismo toque que rebotó (doble toque sin
  * querer, o un teléfono que entrega dos clics): si contara, el frijol se pondría y se quitaría
- * en el mismo instante, y esos toques sumarían para tirar todos los frijoles.
+ * en el mismo instante. Sí cuenta para el easter egg: son 7 toques, por rápidos que sean.
  */
 export const REPIQUE_MS = 250;
 
