@@ -17,8 +17,10 @@ const PRUEBA = 'GRI-02';
 let formato = null;
 /** @type {Map<string, Promise<AudioBuffer | null>>} */
 const buffers = new Map();
-/** @type {AudioBufferSourceNode[]} */
+/** Lo agendado y cuándo empieza (reloj del audio). @type {{ fuente: AudioBufferSourceNode, inicio: number }[]} */
 let sonando = [];
+/** Cuenta las cartas pedidas: si ya salió otra, la anterior que no ha empezado no se canta. */
+let cartas = 0;
 let turno = 0;
 let precargado = false;
 
@@ -78,15 +80,33 @@ let fin = 0;
 let cadena = Promise.resolve();
 /** Un aviso que tendría que esperar más que esto ya llegaría tarde: se omite. */
 const ESPERA_MAX_S = 2;
+/**
+ * Una carta que tendría que esperar más que esto va desfasada (el teléfono se durmió o la app
+ * estuvo en segundo plano): lo que no ha empezado se descarta y la carta nueva entra ya.
+ */
+const DESFASE_MAX_S = 2.5;
 
 /** Calla lo que esté diciendo el gritón (al apagar la voz o silenciar todo). */
 export function callar() {
   turno += 1;
   fin = 0;
-  for (const s of sonando) {
-    try { s.stop(); } catch { /* ya había terminado */ }
+  for (const { fuente } of sonando) {
+    try { fuente.stop(); } catch { /* ya había terminado */ }
   }
   sonando = [];
+}
+
+/** Descarta lo agendado que no ha empezado; lo que ya suena termina su línea. */
+function descartarPendiente(/** @type {number} */ ahora) {
+  fin = 0;
+  sonando = sonando.filter(({ fuente, inicio }) => {
+    if (inicio <= ahora) {
+      fin = Math.max(fin, inicio + (fuente.buffer?.duration ?? 0));
+      return true;
+    }
+    try { fuente.stop(); } catch { /* ya había terminado */ }
+    return false;
+  });
 }
 
 /**
@@ -100,11 +120,13 @@ export function callar() {
  */
 export function decir(ids, op = {}) {
   const lista = ids.filter(existe);
-  if (!lista.length || !debeHablar(preferencias())) return cadena;
+  // En segundo plano no se agenda nada: al volver sonaría todo junto y desfasado.
+  if (!lista.length || !debeHablar(preferencias()) || document.hidden) return cadena;
   const bus = busDeVoz();
   if (!bus) return cadena;
   const ctx = bus.context;
   const mio = turno;
+  const miCarta = op.carta ? ++cartas : cartas;
   // Se baja y decodifica de inmediato; solo el agendado espera su turno.
   const preparar = (async () => {
     const f = await elegirFormato(ctx);
@@ -114,18 +136,21 @@ export function decir(ids, op = {}) {
   })();
   const agendar = async () => {
     const listos = await preparar;
-    if (mio !== turno || !debeHablar(preferencias())) return;
+    if (mio !== turno || !debeHablar(preferencias()) || document.hidden || ctx.state !== 'running') return;
+    // Si mientras se bajaba ya salió otra carta, esta se quedó atrás: se canta solo la última.
+    if (op.carta && miCarta !== cartas) return;
     const ahora = ctx.currentTime;
     if (!op.carta && fin - ahora > ESPERA_MAX_S) return;
+    if (op.carta && fin - ahora > DESFASE_MAX_S) descartarPendiente(ahora);
     let t = Math.max(ahora + (op.entrada ?? 0.05), fin + PAUSA_S);
     for (const b of listos) {
       if (!b) continue;
       const fuente = ctx.createBufferSource();
       fuente.buffer = b;
       fuente.connect(bus);
-      fuente.onended = () => { sonando = sonando.filter((x) => x !== fuente); };
+      fuente.onended = () => { sonando = sonando.filter((x) => x.fuente !== fuente); };
       fuente.start(t);
-      sonando.push(fuente);
+      sonando.push({ fuente, inicio: t });
       t += b.duration + PAUSA_S;
     }
     fin = t - PAUSA_S;
@@ -146,4 +171,11 @@ export function cantar(ids) {
 
 alCambiar((p) => {
   if (!debeHablar(p)) callar();
+});
+
+// Al salir de la app el reloj del audio se detiene o se atrasa, y las cartas que lleguen mientras
+// se agendarían una tras otra: al volver, el gritón iría cartas atrás de la pantalla.
+// Se calla al salir; al volver canta la carta de ese momento (app.js).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) callar();
 });
