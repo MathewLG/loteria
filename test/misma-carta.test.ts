@@ -151,31 +151,36 @@ test('easter egg: marcar casillas distintas o tocar despacio no lo dispara', () 
   }
 });
 
-// Reporte: en un Android cada toque ponía el frijol y lo quitaba al instante, y a los pocos
-// toques se tiraban todos. Un rebote a menos de REPIQUE_MS en la misma casilla no cuenta.
-test('un rebote en la misma casilla no quita el frijol ni cuenta para tirarlos', () => {
-  /** Simula tocar() de app.js: devuelve cuántos toques cambiaron el frijol y si se tiraron. */
-  const jugar = (toques: Array<[number, number]>) => {
-    let ultimo = SIN_TOQUE;
-    let racha = RACHA_VACIA;
-    let cambios = 0;
-    let tiro = false;
-    for (const [casilla, t] of toques) {
-      if (esRepique(ultimo, casilla, t)) continue;
-      ultimo = { casilla, t };
-      const r = registrarToque(racha, casilla, t);
-      racha = r.racha;
-      if (r.tirar) tiro = true; else cambios++;
-    }
-    return { cambios, tiro };
-  };
-  // Cada toque llega doble, a 120 ms: diez toques reales, uno cada 600 ms.
-  const dobles: Array<[number, number]> = [];
-  for (let i = 0; i < 10; i++) dobles.push([5, i * 600], [5, i * 600 + 120]);
-  assert.deepEqual(jugar(dobles), { cambios: 10, tiro: false });
-  // Tocar otra casilla enseguida sí cuenta.
-  assert.deepEqual(jugar([[1, 0], [2, 50]]), { cambios: 2, tiro: false });
-  // El easter egg se puede hacer a propósito: 7 toques a ritmo de REPIQUE_MS en menos de 3 s.
-  const egg = Array.from({ length: 7 }, (_, i): [number, number] => [4, i * REPIQUE_MS]);
-  assert.equal(jugar(egg).tiro, true);
+// Reporte: en un Android cada toque ponía el frijol y lo quitaba al instante. Un rebote a menos
+// de REPIQUE_MS en la misma casilla no cambia el frijol, pero sí cuenta para el easter egg:
+// quedamos en 7 toques, por rápidos que sean.
+/** Simula tocar() de app.js: cuántos toques cambiaron el frijol y si se tiraron. */
+function jugar(toques: Array<[number, number]>) {
+  let ultimo = SIN_TOQUE;
+  let racha = RACHA_VACIA;
+  let cambios = 0;
+  let tiro = false;
+  for (const [casilla, t] of toques) {
+    const r = registrarToque(racha, casilla, t);
+    racha = r.racha;
+    if (r.tirar) { tiro = true; continue; }
+    if (esRepique(ultimo, casilla, t)) continue;
+    ultimo = { casilla, t };
+    cambios++;
+  }
+  return { cambios, tiro };
+}
+
+test('un rebote en la misma casilla no quita el frijol', () => {
+  assert.deepEqual(jugar([[5, 0], [5, 120]]), { cambios: 1, tiro: false });
+  assert.deepEqual(jugar([[5, 0], [5, REPIQUE_MS]]), { cambios: 2, tiro: false }, 'pasado el rebote sí lo quita');
+  assert.deepEqual(jugar([[1, 0], [2, 50]]), { cambios: 2, tiro: false }, 'otra casilla enseguida sí cuenta');
+});
+
+test('easter egg: 7 toques rápidos tiran los frijoles, aunque sean rebotes; 6 no', () => {
+  for (const ritmo of [80, 150, 300]) {
+    const toques = (n: number) => Array.from({ length: n }, (_, i): [number, number] => [4, i * ritmo]);
+    assert.equal(jugar(toques(7)).tiro, true, `7 toques cada ${ritmo} ms`);
+    assert.equal(jugar(toques(6)).tiro, false, `6 toques cada ${ritmo} ms`);
+  }
 });
