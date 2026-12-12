@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Motor, calcularPase, reanudarDeUrl, type Adjunto, type Conexion, type Entorno, type Reanudar } from '../src/motor.ts';
 import { FASE, T, codificarElijo, decodificar } from '../public/js/protocolo.js';
 import { aHex, tablaDe } from '../public/js/baraja.js';
-import { RACHA_VACIA, registrarToque } from '../public/js/frijoles.js';
+import { RACHA_VACIA, REPIQUE_MS, SIN_TOQUE, esRepique, registrarToque } from '../public/js/frijoles.js';
 
 class ConexionFalsa implements Conexion {
   recibidos: any[] = [];
@@ -149,4 +149,33 @@ test('easter egg: marcar casillas distintas o tocar despacio no lo dispara', () 
     ({ racha, tirar } = registrarToque(racha, 3, i * 600));
     assert.equal(tirar, false, 'un toque cada 600 ms son 6 en 3 s, no alcanza');
   }
+});
+
+// Reporte: en un Android cada toque ponía el frijol y lo quitaba al instante, y a los pocos
+// toques se tiraban todos. Un rebote a menos de REPIQUE_MS en la misma casilla no cuenta.
+test('un rebote en la misma casilla no quita el frijol ni cuenta para tirarlos', () => {
+  /** Simula tocar() de app.js: devuelve cuántos toques cambiaron el frijol y si se tiraron. */
+  const jugar = (toques: Array<[number, number]>) => {
+    let ultimo = SIN_TOQUE;
+    let racha = RACHA_VACIA;
+    let cambios = 0;
+    let tiro = false;
+    for (const [casilla, t] of toques) {
+      if (esRepique(ultimo, casilla, t)) continue;
+      ultimo = { casilla, t };
+      const r = registrarToque(racha, casilla, t);
+      racha = r.racha;
+      if (r.tirar) tiro = true; else cambios++;
+    }
+    return { cambios, tiro };
+  };
+  // Cada toque llega doble, a 120 ms: diez toques reales, uno cada 600 ms.
+  const dobles: Array<[number, number]> = [];
+  for (let i = 0; i < 10; i++) dobles.push([5, i * 600], [5, i * 600 + 120]);
+  assert.deepEqual(jugar(dobles), { cambios: 10, tiro: false });
+  // Tocar otra casilla enseguida sí cuenta.
+  assert.deepEqual(jugar([[1, 0], [2, 50]]), { cambios: 2, tiro: false });
+  // El easter egg se puede hacer a propósito: 7 toques a ritmo de REPIQUE_MS en menos de 3 s.
+  const egg = Array.from({ length: 7 }, (_, i): [number, number] => [4, i * REPIQUE_MS]);
+  assert.equal(jugar(egg).tiro, true);
 });

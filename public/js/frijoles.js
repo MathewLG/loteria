@@ -22,3 +22,23 @@ export function registrarToque(racha, casilla, ahora, toques = TOQUES_PARA_TIRAR
 
 /** @type {{ casilla: number, tiempos: number[] }} */
 export const RACHA_VACIA = { casilla: -1, tiempos: [] };
+
+/**
+ * Un segundo toque en la misma casilla tan pronto es el mismo toque que rebotó (doble toque sin
+ * querer, o un teléfono que entrega dos clics): si contara, el frijol se pondría y se quitaría
+ * en el mismo instante, y esos toques sumarían para tirar todos los frijoles.
+ */
+export const REPIQUE_MS = 250;
+
+/**
+ * Dice si un toque es rebote del anterior aceptado en la misma casilla.
+ * @param {{ casilla: number, t: number }} ultimo último toque aceptado
+ * @param {number} casilla
+ * @param {number} ahora ms
+ */
+export function esRepique(ultimo, casilla, ahora, repiqueMs = REPIQUE_MS) {
+  return ultimo.casilla === casilla && ahora - ultimo.t < repiqueMs;
+}
+
+/** @type {{ casilla: number, t: number }} */
+export const SIN_TOQUE = { casilla: -1, t: -Infinity };

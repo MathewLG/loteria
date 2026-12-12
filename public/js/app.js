@@ -3,7 +3,7 @@ import {
 } from './protocolo.js';
 import { aHex, igualesBytes } from './baraja.js';
 import { NOMBRES, SVG_FRIJOL, svgCarta, svgReverso } from './cartas.js';
-import { RACHA_VACIA, registrarToque } from './frijoles.js';
+import { RACHA_VACIA, SIN_TOQUE, esRepique, registrarToque } from './frijoles.js';
 import { gritoPara, indiceGrito } from './versos.js';
 import { codigoDeApodo, generarApodo } from './apodos.js';
 import { htmlListaGanadores, htmlMapaGanadores } from './ganadores.js';
@@ -13,7 +13,7 @@ import './menu-audio.js';
 import { cantar, decir as hablar } from './voz.js';
 import { bienvenida } from './bienvenida.js';
 import {
-  LINEAS_ESPERA, gritoDeLoteria, lineaDeEleccion, lineasDeCarta, lineasDeFin,
+  ENTRADA_S, LINEAS_ESPERA, duracion, gritoDeLoteria, lineaDeEleccion, lineasDeCarta, lineasDeFin,
 } from './voz-logica.js';
 import './instalar.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
@@ -632,6 +632,7 @@ function textoOpcion(i) {
 
 // Easter egg: siete toques seguidos en la misma casilla tiran todos los frijoles.
 let racha = RACHA_VACIA;
+let ultimoToque = SIN_TOQUE;
 
 function tirarFrijoles() {
   const frijoles = [...ui.tabla.querySelectorAll('.frijol')];
@@ -678,7 +679,11 @@ function tocar(i) {
     decirBreve('La ronda ya terminó.');
     return;
   }
-  const toque = registrarToque(racha, i, performance.now());
+  const ahora = performance.now();
+  // Un rebote del toque anterior no pone y quita el frijol, ni cuenta para tirarlos todos.
+  if (esRepique(ultimoToque, i, ahora)) return;
+  ultimoToque = { casilla: i, t: ahora };
+  const toque = registrarToque(racha, i, ahora);
   racha = toque.racha;
   if (toque.tirar) {
     tirarFrijoles();
@@ -1145,13 +1150,24 @@ document.fonts?.ready.then(() => {
 // Bienvenida: el toque de entrar despierta el audio. Al entrar, el gritón canta lo que está
 // pasando en ese momento, para que el jugador no se pierda la carta que ya salió.
 bienvenida(() => {
-  if (s.fase === FASE.CANTANDO && s.cantadas.length) {
-    const carta = s.cantadas[s.cantadas.length - 1];
-    cantar(lineasDeCarta({
-      carta, indice: s.cantadas.length, catalogo: s.catalogo, ronda: s.ronda,
-      indiceGrito: indiceGrito(carta, s.huella), ritmoMs: s.ritmoMs,
-    }));
-  } else if (s.fase === FASE.ESPERA) {
-    hablar(LINEAS_ESPERA);
-  }
+  if (s.fase === FASE.CANTANDO) cantarLaDeAhora();
+  else if (s.fase === FASE.ESPERA) hablar(LINEAS_ESPERA);
+});
+
+/** Canta la última carta que salió. Con `soloSiCabe`, solo si termina antes de la siguiente. */
+function cantarLaDeAhora(soloSiCabe = false) {
+  if (!s.cantadas.length) return;
+  const carta = s.cantadas[s.cantadas.length - 1];
+  const lineas = lineasDeCarta({
+    carta, indice: s.cantadas.length, catalogo: s.catalogo, ronda: s.ronda,
+    indiceGrito: indiceGrito(carta, s.huella), ritmoMs: s.ritmoMs,
+  });
+  if (soloSiCabe && (ENTRADA_S + duracion(lineas)) * 1000 > s.limite - Date.now()) return;
+  cantar(lineas);
+}
+
+// Al volver a la app la voz se había callado (voz.js): el gritón retoma con la carta de ese
+// momento, si le da tiempo; si no, entra con la siguiente, al compás de la pantalla.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && s.fase === FASE.CANTANDO) cantarLaDeAhora(true);
 });
