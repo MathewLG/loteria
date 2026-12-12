@@ -17,7 +17,7 @@ import {
 } from './voz-logica.js';
 import './instalar.js';
 import { claveDeRonda, verificarRonda } from './verificacion.js';
-import { duracionAproximada, msHastaSiguienteRonda, textoBoton } from './estado-ui.js';
+import { duracionAproximada, gano, msHastaSiguienteRonda, textoBoton, textoCupo, textoResultado } from './estado-ui.js';
 import { NUMERO_BOTS, VELOCIDADES, velocidadValida } from './velocidades.js';
 import { CREDITO_DOBLAJE } from './creditos.js';
 
@@ -100,6 +100,8 @@ const s = {
   semilla: null,
   marcadas: 0,
   lugar: 0,
+  /** Cuántos lugares ganan esta ronda (el 10% de los jugadores); 0 mientras la sala no lo dice. */
+  cupo: 0,
   /** Tiempo entre cartas que manda la sala (ya alargado por la voz). Decide si se canta la frase. */
   ritmoMs: 6000,
   /** La ronda en la que el gritón ya gritó «¡Lotería!», para no repetirlo. */
@@ -436,10 +438,15 @@ function manejar(m) {
       s.esperandoResultado = false;
       if (m.ok) {
         s.lugar = m.lugar;
-        decir(`¡Lotería! Llegaste en el lugar ${m.lugar}.`, true);
-        sonar('ganar');
-        hablar(s.gritoRonda === s.ronda ? ['JUE-05'] : [gritoDeLoteria(s.ronda), 'JUE-05']);
-        s.gritoRonda = s.ronda;
+        if (gano(s)) {
+          decir(`¡Lotería! Llegaste en el lugar ${m.lugar}.`, true);
+          sonar('ganar');
+          hablar(s.gritoRonda === s.ronda ? ['JUE-05'] : [gritoDeLoteria(s.ronda), 'JUE-05']);
+          s.gritoRonda = s.ronda;
+        } else {
+          // Llenó su carta, pero ya no entra en el cupo de ganadores: su lugar, sin celebración.
+          decir(`Llenaste tu carta en el lugar ${m.lugar}. ${textoCupo(s.cupo)}`);
+        }
       } else if (m.motivo === MOTIVO.DESCALIFICADO) {
         s.descalificado = true;
         sacudir(ui.botonLoteria);
@@ -456,6 +463,13 @@ function manejar(m) {
         decir('Esta ronda ya no está en juego.');
       }
       actualizarBoton();
+      break;
+    case T.CUPO:
+      if (m.ronda !== s.ronda) return;
+      s.cupo = m.cupo;
+      pintarGano();
+      actualizarBoton();
+      if (s.fase === FASE.TERMINADA) pintarFin();
       break;
     case T.TU_ESTADO:
       s.miEstado = m.estado;
@@ -477,9 +491,9 @@ function manejar(m) {
       s.limite = Date.now() + m.msSiguiente;
       verificar();
       pintarTodo(false);
-      anunciar(`Terminó la ronda. ${textoResultado()}${s.verificacion?.ok ? ' La baraja no se tocó.' : ''}`);
+      anunciar(`Terminó la ronda. ${textoResultado(s)}${s.verificacion?.ok ? ' La baraja no se tocó.' : ''}`);
       hablar([
-        ...lineasDeFin({ lugar: s.lugar, ganadores: m.ganadores, espectador: s.espectador }),
+        ...lineasDeFin({ gano: gano(s), ganadores: m.ganadores, espectador: s.espectador }),
         ...(s.verificacion?.ok ? ['JUE-08'] : []),
       ]);
       break;
@@ -513,6 +527,7 @@ function alEstado(m) {
   ui.barraTiempo.style.animationPlayState = 'running';
   if (otraRonda) {
     s.verificacion = null;
+    s.cupo = 0;
     decir('');
     if (s.todosPerdieron) {
       decir(AVISO_TODOS_PERDIERON);
@@ -520,7 +535,7 @@ function alEstado(m) {
       anunciar('Nadie tenía la carta llena: todos gritaron en falso. Va otra ronda.');
     }
   }
-  ui.pie.classList.toggle('gano', !!s.lugar && s.fase === FASE.CANTANDO);
+  pintarGano();
   if (otraTabla) {
     s.marcadas = cargarMarcas();
     construirTabla();
@@ -910,10 +925,9 @@ function contarFrijoles(mascara) {
   return n;
 }
 
-function textoResultado() {
-  if (s.lugar) return `¡Ganaste! Llegaste en el lugar ${s.lugar} de ${s.ganadores}.`;
-  if (s.ganadores === 0) return 'Nadie llenó su carta esta vez.';
-  return `Ganaron ${s.ganadores} ${s.ganadores === 1 ? 'persona' : 'personas'}.${s.espectador ? '' : ' Esta vez no te tocó.'}`;
+/** El pie se vuelve el aviso grana solo para quien ganó (ver gano en estado-ui.js). */
+function pintarGano() {
+  ui.pie.classList.toggle('gano', gano(s) && s.fase === FASE.CANTANDO);
 }
 
 function segundosRestantes() {
@@ -1091,16 +1105,16 @@ function pintarFin() {
   const foco = document.activeElement;
   if (!foco || foco === document.body || ui.pie.contains(foco)) ui.finTitulo.focus({ preventScroll: true });
   pintarVolver();
-  ui.finResultado.textContent = textoResultado();
+  ui.finResultado.textContent = textoResultado(s);
   // Al ganar, el crédito de la voz que cantó la ronda.
-  ui.finCredito.hidden = !(s.lugar > 0);
-  ui.finCredito.textContent = s.lugar > 0 ? CREDITO_DOBLAJE : '';
+  ui.finCredito.hidden = !gano(s);
+  ui.finCredito.textContent = gano(s) ? CREDITO_DOBLAJE : '';
   // Solo en la sala: contra los simulados del teléfono no hay lugar que presumir.
   ui.compartir.hidden = !(s.lugar > 0 && !salaLocal);
   const ganadores = s.ganadoresFin?.ronda === s.ronda ? s.ganadoresFin : null;
   ui.finGanadores.hidden = !ganadores;
   ui.finGanadores.innerHTML = ganadores
-    ? `<h3>Ganadores</h3>${htmlListaGanadores(ganadores, s.lugar)}${htmlMapaGanadores(ganadores.porEstado)}`
+    ? `<h3>Ganadores</h3>${htmlListaGanadores(ganadores, s.lugar, s.cupo || 1)}${htmlMapaGanadores(ganadores.porEstado)}`
     : '';
   const v = s.verificacion;
   if (salaLocal) {
@@ -1128,7 +1142,7 @@ function actualizarBoton() {
   ui.botonLoteria.textContent = texto;
   ui.botonLoteria.disabled = deshabilitado;
   // Al ganar, el aviso grana ocupa el lugar del botón: un solo elemento dice el resultado.
-  ui.botonLoteria.hidden = !!s.lugar && s.fase === FASE.CANTANDO;
+  ui.botonLoteria.hidden = gano(s) && s.fase === FASE.CANTANDO;
   pintarInfo();
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { aHex, barajar, sha256 } from '../public/js/baraja.js';
 import { FASE } from '../public/js/protocolo.js';
 import { claveDeRonda, verificarRonda } from '../public/js/verificacion.js';
-import { duracionAproximada, msHastaSiguienteRonda, textoBoton, textoRondaReciente } from '../public/js/estado-ui.js';
+import { duracionAproximada, gano, msHastaSiguienteRonda, textoBoton, textoResultado, textoRondaReciente } from '../public/js/estado-ui.js';
 
 const semilla = new Uint8Array(32).fill(9);
 const huella = sha256(semilla);
@@ -44,7 +44,8 @@ test('el botón siempre dice por qué no se puede gritar', () => {
   assert.equal(textoBoton({ ...base, conectado: false, ronda: 0 }).texto, 'Conectando…');
   assert.equal(textoBoton({ ...base, conectado: false }).texto, 'Sin conexión');
   assert.equal(textoBoton({ ...base, espectador: true }).texto, 'Juegas en la siguiente ronda');
-  assert.equal(textoBoton({ ...base, lugar: 4 }).texto, 'Ganaste: lugar 4');
+  assert.equal(textoBoton({ ...base, lugar: 4, cupo: 5 }).texto, 'Ganaste: lugar 4');
+  assert.equal(textoBoton({ ...base, lugar: 4, cupo: 3 }).texto, 'Llenaste: lugar 4');
   for (const s of [{ ...base, fase: FASE.ESPERA }, { ...base, conectado: false }, { ...base, espectador: true }]) {
     assert.equal(textoBoton(s).deshabilitado, true);
   }
@@ -68,4 +69,25 @@ test('tras una falsa lotería el botón dice que queda fuera de la ronda', () =>
   const base = { conectado: true, ronda: 3, fase: FASE.CANTANDO, espectador: false, lugar: 0, esperandoResultado: false };
   assert.deepEqual(textoBoton({ ...base, descalificado: true }), { texto: 'Fuera de esta ronda', deshabilitado: true });
   assert.deepEqual(textoBoton({ ...base, descalificado: false }), { texto: '¡Lotería!', deshabilitado: false });
+});
+
+test('gana el 10%: con 2 jugadores el primero, con cientos los primeros lugares del cupo', () => {
+  assert.equal(gano({ lugar: 1, cupo: 1 }), true);
+  assert.equal(gano({ lugar: 2, cupo: 1 }), false, 'con 2 jugadores el segundo ya no gana');
+  assert.equal(gano({ lugar: 50, cupo: 50 }), true);
+  assert.equal(gano({ lugar: 51, cupo: 50 }), false);
+  assert.equal(gano({ lugar: 0, cupo: 50 }), false, 'sin llenar no gana');
+  assert.equal(gano({ lugar: 1, cupo: 0 }), true, 'sin cupo todavía, el primero sí gana');
+  assert.equal(gano({ lugar: 2, cupo: 0 }), false);
+});
+
+test('el resultado de la ronda distingue ganar de solo llenar la carta', () => {
+  const base = { ganadores: 80, cupo: 50, espectador: false, lugar: 0 };
+  assert.equal(textoResultado({ ...base, lugar: 7 }), '¡Ganaste! Llegaste en el lugar 7. Ganan los primeros 50 lugares.');
+  assert.equal(textoResultado({ ...base, lugar: 64 }), 'Llenaste tu carta en el lugar 64. Ganan los primeros 50 lugares.');
+  assert.equal(textoResultado(base), 'Ganaron 50 personas. Esta vez no te tocó.', 'cuentan los que ganan, no los que llenaron');
+  assert.equal(textoResultado({ ...base, ganadores: 3 }), 'Ganaron 3 personas. Esta vez no te tocó.');
+  assert.equal(textoResultado({ ...base, ganadores: 0 }), 'Nadie llenó su carta esta vez.');
+  assert.equal(textoResultado({ lugar: 2, ganadores: 2, cupo: 1, espectador: false }), 'Llenaste tu carta en el lugar 2. Gana el primer lugar.');
+  assert.equal(textoResultado({ lugar: 0, ganadores: 2, cupo: 1, espectador: true }), 'Ganaron 1 persona.', 'quien mira no oye que no le tocó');
 });

@@ -58,3 +58,17 @@ test('el mapa colorea los estados con ganadores y lo resume en texto', () => {
   assert.match(html, /Jalisco 4, Yucatán 1, fuera de México o sin dato 2/);
   assert.equal(htmlMapaGanadores(new Array(33).fill(0)), '', 'sin ganadores no hay mapa');
 });
+
+test('la lista muestra solo a los que ganan (el cupo) y cuenta aparte a los que llenaron después', () => {
+  const lista = Array.from({ length: 10 }, (_, i) => ({ lugar: i + 1, apodo: SIN_APODO, estado: 0 }));
+  const pocos = htmlListaGanadores({ total: 2, lista: lista.slice(0, 2) }, 2, 1);
+  assert.equal((pocos.match(/<li/g) ?? []).length, 1, 'con 2 jugadores gana uno');
+  assert.match(pocos, /1 jugador llenó su carta después/);
+  assert.doesNotMatch(pocos, /\(tú\)/, 'el segundo lugar no aparece como ganador');
+  const muchos = htmlListaGanadores({ total: 300, lista }, 0, 50);
+  assert.equal((muchos.match(/<li/g) ?? []).length, 10);
+  assert.match(muchos, /y 40 ganadores más/);
+  assert.match(muchos, /250 jugadores llenaron su carta después/);
+  const todos = htmlListaGanadores({ total: 3, lista: lista.slice(0, 3) }, 1, 5);
+  assert.doesNotMatch(todos, /después|más/, 'si todos los que llenaron entran en el cupo no hay nada más que decir');
+});

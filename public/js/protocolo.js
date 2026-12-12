@@ -11,6 +11,7 @@ export const T = {
   GANADORES: 0x16, // sala → todos: al final, los primeros ganadores y cuántos hubo por estado
   TU_ESTADO: 0x17, // sala → jugador: el estado con el que cuenta, 3 bytes
   RELOJ: 0x18,     // sala → quien lo pidió (pruebas de carga): hora de la sala al cantar, 12 bytes
+  CUPO: 0x19,      // sala → todos: cuántos lugares ganan en la ronda, 7 bytes
   LOTERIA: 0x20,   // jugador → sala: reclamo con su tabla marcada
   ELIJO: 0x21,     // jugador → sala: elige una de las tablas ofrecidas, 4 bytes
   APODO: 0x22,     // jugador → sala: su apodo cambió, 5 bytes
@@ -239,6 +240,28 @@ export function codificarReloj(ronda, indice, ms) {
   return b;
 }
 
+/**
+ * Ganan los primeros lugares que caben en el 10% de los jugadores de la ronda, al menos uno:
+ * con 2 jugadores gana el primero; con 500, los primeros 50. Los demás que llenan su carta
+ * reciben su lugar, sin celebración.
+ */
+export const PORCION_GANADORA = 0.1;
+
+/** Cuántos lugares ganan con `jugadores` en la ronda. */
+export function cupoDeGanadores(jugadores) {
+  return Math.max(1, Math.ceil(jugadores * PORCION_GANADORA));
+}
+
+/** CUPO, sala → todos: [0x19, ronda u16, cupo u32]. Se fija al cantar la primera carta. */
+export function codificarCupo(ronda, cupo) {
+  const b = new Uint8Array(7);
+  const v = new DataView(b.buffer);
+  v.setUint8(0, T.CUPO);
+  v.setUint16(1, ronda, true);
+  v.setUint32(3, cupo, true);
+  return b;
+}
+
 /** MI_ESTADO, jugador → sala: [0x23, estado u8], 0..32 (0 = prefiero no decir). */
 export function codificarMiEstado(estado) {
   return Uint8Array.of(T.MI_ESTADO, estado);
@@ -343,6 +366,9 @@ export function decodificar(datos) {
       case T.RELOJ:
         if (b.length !== 12) return null;
         return { tipo, ronda: v.getUint16(1, true), indice: b[3], ms: v.getFloat64(4, true) };
+      case T.CUPO:
+        if (b.length !== 7) return null;
+        return { tipo, ronda: v.getUint16(1, true), cupo: v.getUint32(3, true) };
       case T.MI_ESTADO:
         if (b.length !== 2) return null;
         return { tipo, estado: b[1] };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Motor, origenDe, type Adjunto, type Conexion, type Entorno, type Origen } from '../src/motor.ts';
 import {
   FASE, FIGURAS, MOTIVO, SIN_APODO, T, codificarApodo, codificarLoteria, codificarMiEstado, decodificar, mascaraCantadas,
+  cupoDeGanadores,
 } from '../public/js/protocolo.js';
 import { aHex, barajar, sha256 } from '../public/js/baraja.js';
 import { apodoDeCodigo, codigoDeApodo } from '../public/js/apodos.js';
@@ -298,8 +299,9 @@ test('al final, todos reciben los primeros ganadores con su apodo y cuántos hub
   assert.equal(g.total, 2);
   assert.deepEqual(g.lista.map((x: any) => [x.lugar, apodoDeCodigo(x.apodo), x.estado]), [[1, 'Nopal Valiente 123', 0], [2, 'Tortilla Risueña 482', JALISCO]]);
   assert.equal(g.porEstado.length, 33);
-  assert.equal(g.porEstado[JALISCO], 1);
+  // Con 3 jugadores gana solo el primero (el 10%, al menos uno): el mapa cuenta a los que ganan.
   assert.equal(g.porEstado[0], 1, 'el de fuera de México cuenta en la casilla 0');
+  assert.equal(g.porEstado[JALISCO], 0, 'el segundo lugar llenó su carta, pero no entra en el cupo');
   // Quien llega con la ronda terminada también los ve.
   const tarde = await sala.entra('d'.repeat(32));
   assert.equal(tarde.ultimo(T.GANADORES).total, 2);
@@ -355,4 +357,24 @@ test('el estado que elige el jugador gana sobre el de Cloudflare y cuenta para e
   // Al conectar con la elección guardada, la sala ya cuenta con ella.
   const otra = await sala.entra(TOKEN_B, { estado: CDMX, estadoElegido: 0 });
   assert.deepEqual([otra.ultimo(T.TU_ESTADO).estado, otra.ultimo(T.TU_ESTADO).elegido], [0, true]);
+});
+
+test('el cupo de ganadores es el 10% de los jugadores al cantar la primera carta, al menos uno', async () => {
+  assert.equal(cupoDeGanadores(1), 1);
+  assert.equal(cupoDeGanadores(2), 1);
+  assert.equal(cupoDeGanadores(10), 1);
+  assert.equal(cupoDeGanadores(11), 2);
+  assert.equal(cupoDeGanadores(500), 50);
+  const sala = crearSala();
+  const jugadores = [];
+  for (let i = 0; i < 12; i++) jugadores.push(await sala.entra(String(i).padStart(32, '0')));
+  const ronda = jugadores[0].ultimo(T.ESTADO).ronda;
+  assert.equal(jugadores[0].ultimo(T.CUPO), undefined, 'en la espera todavía no hay cupo');
+  await sala.tic();
+  assert.deepEqual(jugadores[0].ultimo(T.CUPO), { tipo: T.CUPO, ronda, cupo: 2 }, '12 jugadores: ganan 2');
+  // Quien entra a mirar a media ronda no cambia el cupo, pero lo recibe.
+  const tarde = await sala.entra('t'.repeat(32));
+  assert.equal(tarde.ultimo(T.CUPO).cupo, 2);
+  for (let i = 0; i < 9; i++) await sala.tic();
+  assert.equal(tarde.ultimo(T.CUPO).cupo, 2);
 });

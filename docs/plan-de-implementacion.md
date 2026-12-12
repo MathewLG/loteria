@@ -9,7 +9,7 @@ Cada historia vive también como issue en GitHub, dentro del milestone de su fas
 - **Nombres en la interfaz:** la tabla de 16 casillas se llama "carta" ("Elige tu carta", "Llena toda tu carta"), y las que canta el gritón también son "cartas". En el código y en estos documentos técnicos sigue diciendo "tabla".
 - **Falsa lotería:** el frijol se pone en cualquier casilla. Gana quien grita cuando ya salieron las 16 cartas de su carta. Los frijoles son opcionales: ayudan a llevar la cuenta, pero la sala no los revisa. Quien grita antes queda descalificado el resto de la ronda, también si se reconecta. Los descalificados se guardan en lotes, a lo más una fila por paso del reloj.
 
-- **Juego:** pura llena. Gana quien llena las 16 cartas de su tabla. Baraja de 54 cartas con los nombres y el orden tradicionales, arte propio.
+- **Juego:** pura llena. Llena quien junta las 16 cartas de su tabla y grita; recibe su lugar por orden de llegada. Ganan los primeros lugares que caben en el 10% de los jugadores de la ronda, al menos uno (el cupo se fija con la primera carta). Los demás que llenan ven su lugar, sin celebración. Baraja de 54 cartas con los nombres y el orden tradicionales, arte propio.
 - **Plataforma:** PWA móvil, sin instalación, distribuida por link.
 - **Servidor:** Cloudflare Workers y Durable Objects en el plan gratuito. Costo de cómputo 0 USD (RNF-13). Una sola sala para 5,000 jugadores (RNF-01); ruta documentada a 100,000 en el plan de pago sin reescribir código.
 - **Motor:** independiente del runtime (`src/motor.ts`). El Durable Object y el servidor con Bun son adaptadores.

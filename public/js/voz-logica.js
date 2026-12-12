@@ -94,10 +94,12 @@ export function msDeCarta(c) {
 
 /**
  * Lo que dice al terminar la ronda, según cómo le fue a este jugador.
- * @param {{ lugar: number, ganadores: number, espectador: boolean }} r
+ * @param {{ gano: boolean, ganadores: number, espectador: boolean }} r
+ *   gano: entró en el cupo de ganadores (ver gano en estado-ui.js)
  */
-export function lineasDeFin({ lugar, ganadores, espectador }) {
-  if (lugar) return ['JUE-04', 'JUE-05'];
+export function lineasDeFin({ gano, ganadores, espectador }) {
+  // «¡Ganaste!» solo para quien entra en el cupo; quien llenó después oye «Esta vez no te tocó».
+  if (gano) return ['JUE-04', 'JUE-05'];
   if (ganadores === 0) return ['JUE-04', 'JUE-06'];
   return espectador ? ['JUE-04'] : ['JUE-04', 'JUE-07'];
 }
