@@ -5,6 +5,7 @@
 import {
   FASE, LARGO_PASE, MAX_GANADORES_LISTA, MAX_MS_CARTA, MOTIVO, SIN_APODO, T, UNIDAD_TIEMPO_CARTA, codificarCarta, codificarEleccion, codificarReloj,
   codificarEstado, codificarFin, codificarGanadores, codificarResultado, codificarStats, codificarTuEstado, cumpleFigura,
+  codificarCupo, cupoDeGanadores,
   decodificar,
   mascaraCantadas,
 } from '../public/js/protocolo.js';
@@ -136,6 +137,11 @@ export interface EstadoSala {
   ganadores: number;
   /** Momento en que se cantó la primera carta (0 mientras espera). */
   inicio: number;
+  /**
+   * Cuántos lugares ganan (el 10% de los jugadores, ver cupoDeGanadores). Se fija al cantar la
+   * primera carta: después ya no entra nadie a jugar, solo a mirar.
+   */
+  cupo?: number;
 }
 
 /**
@@ -161,7 +167,7 @@ export const UMBRALES_AVISO = [0.7, 0.9];
 
 /** Lo que la sala deja en el registro (Workers Logs en producción). Un objeto plano por evento. */
 export type Evento =
-  | { evento: 'ronda'; ronda: number; jugadores: number; ganadores: number; descalificados: number; cartas: number; duracionS: number; cuota: ResumenCuota }
+  | { evento: 'ronda'; ronda: number; jugadores: number; ganadores: number; llenaron: number; descalificados: number; cartas: number; duracionS: number; cuota: ResumenCuota }
   | { evento: 'cuota'; nivel: 'alerta'; umbral: number; cuota: ResumenCuota };
 
 export interface ResumenCuota {
@@ -458,6 +464,7 @@ export class Motor {
     c.guardarAdjunto(a);
     c.enviar(this.estadoPara(e, a));
     c.enviar(codificarTuEstado(a.estado ?? 0, !!a.estadoElegido));
+    if (e.fase !== FASE.ESPERA) c.enviar(codificarCupo(e.ronda, this.cupoDe(e)));
     // Quien llega con la ronda ya terminada ve también a los ganadores.
     if (e.fase === FASE.TERMINADA) c.enviar(this.mensajeGanadores(e, g));
   }
@@ -623,6 +630,8 @@ export class Motor {
     if (e.fase === FASE.ESPERA) {
       e.fase = FASE.CANTANDO;
       e.inicio = this.env.ahora();
+      e.cupo = cupoDeGanadores(this.env.conexiones().length);
+      this.difundir(this.env.conexiones(), codificarCupo(e.ronda, e.cupo));
       await this.cantar(e);
     } else if (e.fase === FASE.CANTANDO) {
       // Si se fueron los que podían ganar y solo quedan descalificados, no tiene caso seguir cantando.
@@ -632,6 +641,11 @@ export class Motor {
     } else {
       await this.nuevaRonda(e, true);
     }
+  }
+
+  /** Los lugares que ganan. Una ronda que empezó antes de que existiera el cupo lo calcula ahora. */
+  private cupoDe(e: EstadoSala): number {
+    return e.cupo ?? cupoDeGanadores(this.env.conexiones().length);
   }
 
   /** Después de la última carta la ronda espera al menos esto antes de cerrar. */
@@ -701,7 +715,8 @@ export class Motor {
     this.difundir(conexiones, codificarFin(e.ronda, e.ganadores, semilla, finMs));
     this.difundir(conexiones, this.mensajeGanadores(e, g));
     this.env.registrar?.({
-      evento: 'ronda', ronda: e.ronda, jugadores: conexiones.length, ganadores: e.ganadores,
+      evento: 'ronda', ronda: e.ronda, jugadores: conexiones.length, ganadores: Math.min(e.ganadores, this.cupoDe(e)),
+      llenaron: e.ganadores,
       descalificados: g.descalificados.size, cartas: e.cantadas,
       duracionS: e.inicio ? Math.round((fin - e.inicio) / 1000) : 0, cuota: await this.resumenCuota(),
     });
@@ -758,13 +773,17 @@ export class Motor {
     return e;
   }
 
-  /** Los primeros ganadores con su apodo y cuántos hubo por estado, para la pantalla final. */
+  /**
+   * Los primeros lugares con su apodo y cuántos ganadores hubo por estado, para la pantalla final.
+   * El total cuenta a todos los que llenaron su carta; el mapa, solo a los que ganaron (el cupo).
+   */
   private mensajeGanadores(e: EstadoSala, g: Ganadores): Uint8Array {
     const porEstado = new Array<number>(CASILLAS_DE_ESTADO).fill(0);
     const primeros: { lugar: number; apodo: number; estado: number }[] = [];
+    const cupo = this.cupoDe(e);
     for (const [token, lugar] of g.lugares) {
       const [apodo, estado] = g.detalles.get(token) ?? [SIN_APODO, 0];
-      porEstado[estadoValido(estado)] += 1;
+      if (lugar <= cupo) porEstado[estadoValido(estado)] += 1;
       if (lugar <= MAX_GANADORES_LISTA) primeros.push({ lugar, apodo, estado: estadoValido(estado) });
     }
     primeros.sort((x, y) => x.lugar - y.lugar);

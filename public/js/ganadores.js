@@ -8,19 +8,28 @@ import { ETIQUETAS, MAPA_ALTO, MAPA_ANCHO, TRAZOS } from './mapa-mexico.js';
 
 const escapar = (texto) => String(texto).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** Lista de ganadores. `yo` es el lugar del jugador en esta ronda (0 si no ganó). */
-export function htmlListaGanadores(datos, yo) {
+/**
+ * Lista de ganadores. `yo` es el lugar del jugador en esta ronda (0 si no llenó su carta).
+ * `datos.total` cuenta a todos los que llenaron; ganan los primeros `cupo` lugares (el 10%).
+ */
+export function htmlListaGanadores(datos, yo, cupo = Infinity) {
   if (!datos || datos.total === 0) return '<p class="ganadores-nadie">Nadie llenó su carta en esta ronda.</p>';
-  const filas = datos.lista.map(({ lugar, apodo, estado }) => {
+  const ganan = Math.min(datos.total, Math.max(1, cupo || 0));
+  const lista = datos.lista.filter(({ lugar }) => lugar <= ganan);
+  const filas = lista.map(({ lugar, apodo, estado }) => {
     const nombre = apodo === SIN_APODO ? 'Jugador' : (apodoDeCodigo(apodo) ?? 'Jugador');
     const tuyo = lugar === yo;
     // El estado es el que Cloudflare deduce de la conexión; si no se sabe, no se escribe nada.
     const deDonde = ESTADOS[(estado ?? 0) - 1]?.nombre;
     return `<li${tuyo ? ' class="tuyo"' : ''}><span class="ganador-lugar">${lugar}</span><span class="ganador-apodo">${escapar(nombre)}${tuyo ? ' <span class="ganador-tu">(tú)</span>' : ''}${deDonde ? `<span class="ganador-estado"> · ${escapar(deDonde)}</span>` : ''}</span></li>`;
   }).join('');
-  const resto = datos.total - datos.lista.length;
+  const resto = ganan - lista.length;
   const mas = resto > 0 ? `<p class="ganadores-mas">y ${resto.toLocaleString('es-MX')} ${resto === 1 ? 'ganador' : 'ganadores'} más</p>` : '';
-  return `<ol class="ganadores-lista">${filas}</ol>${mas}`;
+  const despues = datos.total - ganan;
+  const llenaron = despues > 0
+    ? `<p class="ganadores-mas">${despues.toLocaleString('es-MX')} ${despues === 1 ? 'jugador llenó su carta' : 'jugadores llenaron su carta'} después.</p>`
+    : '';
+  return `<ol class="ganadores-lista">${filas}</ol>${mas}${llenaron}`;
 }
 
 /** Color de un estado: crema sin ganadores, cempasúchil con algunos, grana los que tienen más. */

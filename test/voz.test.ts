@@ -129,19 +129,19 @@ test('una carta sin frase canta solo su nombre', () => {
 });
 
 test('al terminar la ronda dice cómo le fue al jugador', () => {
-  assert.deepEqual(lineasDeFin({ lugar: 3, ganadores: 9, espectador: false }), ['JUE-04', 'JUE-05']);
-  assert.deepEqual(lineasDeFin({ lugar: 0, ganadores: 0, espectador: false }), ['JUE-04', 'JUE-06']);
-  assert.deepEqual(lineasDeFin({ lugar: 0, ganadores: 4, espectador: false }), ['JUE-04', 'JUE-07']);
-  assert.deepEqual(lineasDeFin({ lugar: 0, ganadores: 4, espectador: true }), ['JUE-04']);
+  assert.deepEqual(lineasDeFin({ gano: true, ganadores: 9, espectador: false }), ['JUE-04', 'JUE-05']);
+  assert.deepEqual(lineasDeFin({ gano: false, ganadores: 0, espectador: false }), ['JUE-04', 'JUE-06']);
+  assert.deepEqual(lineasDeFin({ gano: false, ganadores: 4, espectador: false }), ['JUE-04', 'JUE-07']);
+  assert.deepEqual(lineasDeFin({ gano: false, ganadores: 4, espectador: true }), ['JUE-04']);
 });
 
 test('todas las líneas que usa el juego están grabadas', () => {
   const usadas = [
     ...LINEAS_ESPERA, lineaDeEleccion(0), lineaDeEleccion(1), gritoDeLoteria(0), gritoDeLoteria(1),
     'JUE-02', 'JUE-03', 'JUE-08', 'JUE-09', 'INI-09',
-    ...lineasDeFin({ lugar: 1, ganadores: 1, espectador: false }),
-    ...lineasDeFin({ lugar: 0, ganadores: 0, espectador: false }),
-    ...lineasDeFin({ lugar: 0, ganadores: 2, espectador: false }),
+    ...lineasDeFin({ gano: true, ganadores: 1, espectador: false }),
+    ...lineasDeFin({ gano: false, ganadores: 0, espectador: false }),
+    ...lineasDeFin({ gano: false, ganadores: 2, espectador: false }),
   ];
   for (const id of usadas) assert.ok(existe(id), id);
 });

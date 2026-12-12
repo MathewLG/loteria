@@ -37,7 +37,7 @@ npm install
 npm run dev
 ```
 
-Abre http://localhost:8787. La primera ronda empieza 10 segundos después de que entra alguien. Se juega a pura llena: solo gana quien llena toda su tabla.
+Abre http://localhost:8787. La primera ronda empieza 10 segundos después de que entra alguien. Se juega a pura llena: cuenta quien llena toda su tabla y grita ¡Lotería!, y cada quien recibe su lugar por orden de llegada. Ganan, con celebración, los primeros lugares que caben en el 10% de los jugadores de la ronda (al menos uno): con 2 jugadores gana el primero; con 500, los primeros 50. El cupo se fija al cantar la primera carta (`cupoDeGanadores` en `public/js/protocolo.js`).
 
 `npm run dev` levanta el Worker y el Durable Object con `wrangler dev`, que usa el mismo runtime de Cloudflare que producción. No hace falta cuenta de Cloudflare para correrlo en local.
 

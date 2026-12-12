@@ -11,7 +11,7 @@ La sala deja dos tipos de evento (`src/motor.ts`, tipo `Evento`). No se registra
 
 | Evento | Cuándo | Campos |
 | --- | --- | --- |
-| `ronda` | Al terminar cada ronda | `ronda`, `jugadores` (conectados al final), `ganadores`, `descalificados`, `cartas` cantadas, `duracionS`, `cuota` |
+| `ronda` | Al terminar cada ronda | `ronda`, `jugadores` (conectados al final), `ganadores` (los que entraron en el cupo del 10%), `llenaron` (todos los que llenaron su carta), `descalificados`, `cartas` cantadas, `duracionS`, `cuota` |
 | `cuota` (advertencia) | La primera vez en el día que la cuota cruza 70% y 90% | `umbral`, `cuota` |
 
 `cuota` trae lo consumido en el día (UTC): `solicitudes` estimadas, `fraccion` de la cuota diaria y su desglose en `conexiones`, `alarmas`, `consultas` de rondas pasadas, `mensajes` entrantes (cuentan 1 por cada 20) y `rechazos` (entradas negadas por sala llena o por cuota).
