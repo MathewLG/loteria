@@ -634,19 +634,39 @@ function textoOpcion(i) {
 let racha = RACHA_VACIA;
 let ultimoToque = SIN_TOQUE;
 
+/** Capa fija sobre la pantalla para los frijoles que vuelan. */
+function capaDeVuelo() {
+  let capa = document.getElementById('capa-vuelo');
+  if (!capa) {
+    capa = document.createElement('div');
+    capa.id = 'capa-vuelo';
+    capa.className = 'capa-vuelo';
+    capa.setAttribute('aria-hidden', 'true');
+    document.body.append(capa);
+  }
+  return capa;
+}
+
 function tirarFrijoles() {
   const frijoles = [...ui.tabla.querySelectorAll('.frijol')];
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   frijoles.forEach((f, k) => {
     if (quieto) { f.remove(); return; }
-    // Cada frijol sale disparado en su propia dirección, como si se volteara la carta.
+    // El vuelo pasa a una capa sobre toda la pantalla: dentro de la tabla, Safari lo recorta en
+    // el borde de la tabla y los frijoles desaparecían casi al salir.
+    const r = f.getBoundingClientRect();
+    f.classList.remove('cae');
+    f.style.left = `${r.left + r.width / 2}px`;
+    f.style.top = `${r.top + r.height / 2}px`;
+    f.style.width = `${r.width}px`;
+    capaDeVuelo().append(f);
+    // Cada frijol salta en su propia dirección, como si se volteara la carta, y cae por su peso.
     const angulo = (k * 137.5 + Math.random() * 40) * (Math.PI / 180);
-    const distancia = 160 + Math.random() * 140;
-    f.style.setProperty('--dx', `${Math.round(Math.cos(angulo) * distancia)}px`);
-    f.style.setProperty('--dy', `${Math.round(Math.sin(angulo) * distancia - 120)}px`);
-    f.style.setProperty('--giro', `${Math.round(Math.random() * 720 - 360)}deg`);
+    f.style.setProperty('--dx', `${Math.round(Math.cos(angulo) * (90 + Math.random() * 130))}px`);
+    f.style.setProperty('--alto', `${Math.round(70 + Math.random() * 90)}px`);
+    f.style.setProperty('--dy', `${Math.round(160 + Math.random() * 220)}px`);
+    f.style.setProperty('--giro', `${Math.round(Math.random() * 900 - 450)}deg`);
     f.classList.add('vuela');
-    // Solo cuenta el fin del vuelo: el de la caída de un frijol recién puesto también burbujea hasta aquí.
     const quitar = (evento) => {
       if (evento.animationName !== 'vuela') return;
       f.removeEventListener('animationend', quitar);
